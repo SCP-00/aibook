@@ -1,0 +1,911 @@
+#!/usr/bin/env python3
+"""AIbook Studio API.
+
+A small local API for the timeline editor:
+- projects (JSON on disk)
+- dialogue lines with voice, language, attitude and timing
+- ZONOS3-Mini generation through the local llama.cpp server
+- WAV upload, waveform peaks and final mix render
+
+Run:
+    python studio/server.py
+or:
+    uvicorn studio.server:app --port 8787
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import math
+import os
+import re
+import shutil
+import time
+import uuid
+import wave
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+import httpx
+import numpy as np
+from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("STUDIO_DATA_DIR", BASE_DIR / "data"))
+AUDIO_DIR = DATA_DIR / "audio"
+EXPORT_DIR = DATA_DIR / "exports"
+PROJECT_DIR = DATA_DIR / "projects"
+SEED_DIR = BASE_DIR / "seed"
+
+for folder in (AUDIO_DIR, EXPORT_DIR, PROJECT_DIR):
+    folder.mkdir(parents=True, exist_ok=True)
+
+SR = 44100
+ZONOS_URL = os.getenv("ZONOS_URL", "http://127.0.0.1:9931").rstrip("/")
+MAX_TEXT = 4000
+
+ATTITUDES = [
+    {"id": "neutral", "label": "Neutral", "speed": 1.0, "volume": 1.0},
+    {"id": "narracion", "label": "Narración", "speed": 1.0, "volume": 1.0},
+    {"id": "alegre", "label": "Alegre", "speed": 1.05, "volume": 1.0},
+    {"id": "emocionado", "label": "Emocionado", "speed": 1.08, "volume": 1.0},
+    {"id": "serio", "label": "Serio", "speed": 0.96, "volume": 1.0},
+    {"id": "triste", "label": "Triste", "speed": 0.92, "volume": 0.9},
+    {"id": "suspenso", "label": "Suspenso", "speed": 0.94, "volume": 0.95},
+    {"id": "miedo", "label": "Miedo", "speed": 1.06, "volume": 0.95},
+    {"id": "enojado", "label": "Enojado", "speed": 1.04, "volume": 1.05},
+    {"id": "susurro", "label": "Susurro", "speed": 0.92, "volume": 0.65},
+    {"id": "pensamiento", "label": "Pensamiento", "speed": 0.9, "volume": 0.72},
+]
+
+LANGUAGES = [
+    {"id": "es", "label": "Español"},
+    {"id": "en", "label": "Inglés"},
+    {"id": "ja", "label": "Japonés"},
+    {"id": "zh", "label": "Chino"},
+    {"id": "fr", "label": "Francés"},
+    {"id": "de", "label": "Alemán"},
+    {"id": "pt", "label": "Portugués"},
+    {"id": "ko", "label": "Coreano"},
+    {"id": "it", "label": "Italiano"},
+    {"id": "hi", "label": "Hindi"},
+    {"id": "te", "label": "Telugu"},
+]
+
+LANGUAGE_LABELS = {item["id"]: item["label"] for item in LANGUAGES}
+
+STYLE_LABELS = {
+    "american": "Estadounidense",
+    "british": "Británico",
+    "irish": "Irlandés",
+    "announcervoice": "Locutor",
+    "energetic": "Enérgico",
+    "witch": "Misterioso",
+    "anime": "Anime",
+    "asrm": "ASMR",
+}
+
+FALLBACK_VOICES = [
+    "Savannah_en-American_F_1", "Ananya_hi_F_1", "Arjun_hi_M_1",
+    "Chaitanya_te_M_1", "Cillian_en-Irish_M_1", "Gaspard_fr_M_1",
+    "Ginevra_it_F_1", "Haoran_zh-energetic_M_1", "Imogen_en-British_F_1",
+    "Jett_en-energetic_M_1", "Leonor_pt_F_1", "Liesel_de_F_1",
+    "Lorenzo_it_M_1", "Meilin_zh-energetic_F_1", "Minjun_ko_M_1",
+    "Morgana_en-witch_F_1", "Rodrigo_es_M_1", "Rupert_en-British_M_1",
+    "Sakura_en-anime_F_1", "Seoyeon_ko_F_1", "Sravya_te_F_1",
+    "Thaddeus_en-announcervoice_M_1", "Thiago_pt_M_1", "Willow_en-asrm_F_1",
+    "Wolfgang_de_M_1", "Wyatt_en-American_M_1", "Ximena_es_F_1",
+]
+
+COLORS = ["#38bdf8", "#f472b6", "#a78bfa", "#34d399", "#f59e0b", "#fb7185", "#22d3ee", "#c084fc"]
+
+DEFAULT_TRACKS = [
+    {"id": "track_voice", "name": "Diálogo", "kind": "voice", "volume": 1.0, "muted": False, "color": "#38bdf8"},
+    {"id": "track_ambience", "name": "Fondo / Ambiente", "kind": "ambience", "volume": 0.8, "muted": False, "color": "#34d399"},
+    {"id": "track_music", "name": "Música", "kind": "music", "volume": 0.5, "muted": False, "color": "#a78bfa"},
+    {"id": "track_sfx", "name": "Efectos", "kind": "sfx", "volume": 1.0, "muted": False, "color": "#f59e0b"},
+]
+
+_tts_lock = asyncio.Lock()
+_voice_cache: dict[str, Any] = {"at": 0.0, "voices": []}
+
+
+# ── helpers ────────────────────────────────────────────────────────────────
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def slugify(text: str) -> str:
+    value = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+    return value[:40] or "proyecto"
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:8]}"
+
+
+def safe_project_id(project_id: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", project_id or ""):
+        raise HTTPException(400, "ID de proyecto inválido")
+    return project_id
+
+
+def project_path(project_id: str) -> Path:
+    return PROJECT_DIR / f"{safe_project_id(project_id)}.json"
+
+
+def save_project(project: dict) -> dict:
+    project["updatedAt"] = now_iso()
+    path = project_path(project["id"])
+    path.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    return project
+
+
+def load_project(project_id: str) -> dict:
+    path = project_path(project_id)
+    if not path.exists():
+        raise HTTPException(404, "Proyecto no encontrado")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def list_projects() -> list[dict]:
+    items = []
+    for path in sorted(PROJECT_DIR.glob("*.json")):
+        try:
+            project = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        clips = project.get("clips", [])
+        items.append({
+            "id": project.get("id"),
+            "title": project.get("title", "Sin título"),
+            "description": project.get("description", ""),
+            "language": project.get("language", "es"),
+            "updatedAt": project.get("updatedAt"),
+            "clipCount": len(clips),
+            "characterCount": len(project.get("characters", [])),
+            "duration": round(max([c.get("start", 0) + c.get("duration", 0) for c in clips] or [0]), 2),
+            "readyCount": len([c for c in clips if c.get("status") == "ready"]),
+        })
+    items.sort(key=lambda item: item.get("updatedAt") or "", reverse=True)
+    return items
+
+
+def read_wav_bytes(raw: bytes) -> tuple[np.ndarray, int]:
+    with wave.open(io.BytesIO(raw), "rb") as wf:
+        channels = wf.getnchannels()
+        width = wf.getsampwidth()
+        rate = wf.getframerate()
+        frames = wf.readframes(wf.getnframes())
+    if width == 2:
+        data = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768.0
+    elif width == 1:
+        data = (np.frombuffer(frames, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+    elif width == 4:
+        data = np.frombuffer(frames, dtype="<i4").astype(np.float32) / 2147483648.0
+    else:
+        raise ValueError(f"Formato WAV no soportado ({width * 8} bits)")
+    if channels > 1:
+        data = data.reshape(-1, channels).mean(axis=1)
+    return data, rate
+
+
+def read_wav(path: Path) -> tuple[np.ndarray, int]:
+    return read_wav_bytes(path.read_bytes())
+
+
+def resample(data: np.ndarray, rate: int, target: int = SR) -> np.ndarray:
+    if rate == target or len(data) == 0:
+        return data
+    new_len = max(1, int(round(len(data) * target / rate)))
+    old_pos = np.linspace(0.0, 1.0, num=len(data), endpoint=False)
+    new_pos = np.linspace(0.0, 1.0, num=new_len, endpoint=False)
+    return np.interp(new_pos, old_pos, data).astype(np.float32)
+
+
+def write_wav(path: Path, data: np.ndarray, rate: int = SR) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pcm = (np.clip(data, -1.0, 1.0) * 32767.0).astype("<i2")
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(pcm.tobytes())
+
+
+def peaks_of(data: np.ndarray, buckets: int = 420) -> list[float]:
+    if len(data) == 0:
+        return []
+    buckets = max(20, min(buckets, len(data)))
+    edges = np.linspace(0, len(data), buckets + 1, dtype=int)
+    values = []
+    for start, end in zip(edges[:-1], edges[1:]):
+        chunk = data[start:end]
+        values.append(float(np.max(np.abs(chunk))) if len(chunk) else 0.0)
+    top = max(values) or 1.0
+    return [round(value / top, 3) for value in values]
+
+
+def estimate_duration(text: str) -> float:
+    words = len(str(text or "").split())
+    return round(max(1.2, words / 2.6 + 0.35), 2)
+
+
+def find_character(project: dict, character_id: Optional[str]) -> Optional[dict]:
+    if not character_id:
+        return None
+    return next((c for c in project.get("characters", []) if c.get("id") == character_id), None)
+
+
+def find_clip(project: dict, clip_id: str) -> dict:
+    clip = next((c for c in project.get("clips", []) if c.get("id") == clip_id), None)
+    if not clip:
+        raise HTTPException(404, "Clip no encontrado")
+    return clip
+
+
+def find_track(project: dict, track_id: Optional[str]) -> dict:
+    track = next((t for t in project.get("tracks", []) if t.get("id") == track_id), None)
+    if not track:
+        raise HTTPException(400, "Pista no encontrada")
+    return track
+
+
+def track_end(project: dict, track_id: str) -> float:
+    ends = [c.get("start", 0) + c.get("duration", 0) for c in project.get("clips", []) if c.get("trackId") == track_id]
+    return round(max(ends or [0]), 2)
+
+
+def resolve_voice(project: dict, clip: dict) -> str:
+    if clip.get("voice"):
+        return clip["voice"]
+    character = find_character(project, clip.get("characterId"))
+    if character and character.get("voice"):
+        return character["voice"]
+    language = clip.get("language") or (character or {}).get("language") or "es"
+    defaults = {
+        "es": "Ximena_es_F_1", "en": "Savannah_en-American_F_1", "ja": "Meilin_zh-energetic_F_1",
+        "zh": "Meilin_zh-energetic_F_1", "fr": "Gaspard_fr_M_1", "de": "Liesel_de_F_1",
+        "pt": "Leonor_pt_F_1", "ko": "Seoyeon_ko_F_1", "it": "Ginevra_it_F_1",
+        "hi": "Ananya_hi_F_1", "te": "Sravya_te_F_1",
+    }
+    return defaults.get(str(language).split("-")[0], "Ximena_es_F_1")
+
+
+def resolve_language(project: dict, clip: dict) -> str:
+    if clip.get("language"):
+        return str(clip["language"]).split("-")[0]
+    character = find_character(project, clip.get("characterId"))
+    if character and character.get("language"):
+        return str(character["language"]).split("-")[0]
+    return str(project.get("language", "es")).split("-")[0]
+
+
+def resolve_speed(project: dict, clip: dict) -> float:
+    if clip.get("speed") is not None:
+        return float(clip["speed"])
+    character = find_character(project, clip.get("characterId"))
+    if character and character.get("speed") is not None:
+        return float(character["speed"])
+    return 1.0
+
+
+def parse_voice(name: str) -> dict:
+    parts = str(name).split("_")
+    character = parts[0] if parts else name
+    locale = parts[1] if len(parts) > 1 else "en"
+    gender_code = parts[-2] if len(parts) >= 3 else "F"
+    lang = locale.split("-")[0] if locale else "en"
+    style = "-".join(locale.split("-")[1:]) or "neutral"
+    return {
+        "name": name,
+        "voice": name,
+        "character": character,
+        "language": lang,
+        "languageLabel": LANGUAGE_LABELS.get(lang, lang.upper()),
+        "gender": "Femenino" if gender_code.upper().startswith("F") else "Masculino",
+        "genderCode": "F" if gender_code.upper().startswith("F") else "M",
+        "style": style,
+        "styleLabel": STYLE_LABELS.get(style, "Neutral"),
+        "label": f"{character} · {LANGUAGE_LABELS.get(lang, lang.upper())} · {STYLE_LABELS.get(style, 'Neutral')}",
+    }
+
+
+def enrich_voices(names: list[str]) -> list[dict]:
+    voices = [parse_voice(name) for name in names]
+    voices.sort(key=lambda v: (v["language"] != "es", v["language"], v["character"]))
+    return voices
+
+
+async def fetch_zonos_voices() -> list[dict]:
+    if time.time() - float(_voice_cache["at"]) < 60 and _voice_cache["voices"]:
+        return _voice_cache["voices"]
+    names = FALLBACK_VOICES
+    try:
+        async with httpx.AsyncClient(timeout=3) as client:
+            response = await client.get(f"{ZONOS_URL}/props")
+            response.raise_for_status()
+            payload = response.json()
+            names = payload.get("voices") or FALLBACK_VOICES
+    except Exception:
+        names = FALLBACK_VOICES
+    voices = enrich_voices(list(names))
+    _voice_cache.update({"at": time.time(), "voices": voices})
+    return voices
+
+
+def new_project(title: str, language: str = "es", description: str = "") -> dict:
+    project_id = f"{slugify(title)}-{uuid.uuid4().hex[:4]}"
+    stamp = now_iso()
+    return {
+        "id": project_id,
+        "title": title.strip() or "Proyecto sin título",
+        "description": description,
+        "language": language,
+        "characters": [],
+        "tracks": [dict(track) for track in DEFAULT_TRACKS],
+        "clips": [],
+        "createdAt": stamp,
+        "updatedAt": stamp,
+    }
+
+
+def seed_demo(force: bool = False) -> None:
+    """Copy the bundled demo project on first start or when it is requested."""
+    demo_file = SEED_DIR / "demo.json"
+    if not demo_file.exists():
+        return
+    if not force and list(PROJECT_DIR.glob("*.json")):
+        return
+    seed_audio = SEED_DIR / "audio"
+    if seed_audio.exists():
+        for wav in seed_audio.glob("*.wav"):
+            target = AUDIO_DIR / wav.name
+            if not target.exists():
+                shutil.copy2(wav, target)
+    project = json.loads(demo_file.read_text(encoding="utf-8"))
+    if force and project_path(project["id"]).exists():
+        return
+    save_project(project)
+
+
+# ── app ────────────────────────────────────────────────────────────────────
+
+app = FastAPI(title="AIbook Studio API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    seed_demo()
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    available = False
+    error = None
+    try:
+        async with httpx.AsyncClient(timeout=2) as client:
+            response = await client.get(f"{ZONOS_URL}/health")
+            available = response.status_code == 200
+    except Exception as exc:
+        error = str(exc)
+    voices = await fetch_zonos_voices()
+    return {
+        "ok": True,
+        "zonos": {"available": available, "url": ZONOS_URL, "error": error},
+        "voices": len(voices),
+        "projects": len(list(PROJECT_DIR.glob("*.json"))),
+    }
+
+
+@app.get("/api/meta")
+async def meta() -> dict:
+    return {
+        "attitudes": ATTITUDES,
+        "languages": LANGUAGES,
+        "tracks": DEFAULT_TRACKS,
+        "zonosUrl": ZONOS_URL,
+    }
+
+
+@app.get("/api/voices")
+async def voices() -> list[dict]:
+    return await fetch_zonos_voices()
+
+
+@app.get("/api/projects")
+async def projects() -> list[dict]:
+    return list_projects()
+
+
+@app.post("/api/projects", status_code=201)
+async def create_project(payload: dict = Body(default={})) -> dict:
+    project = new_project(
+        str(payload.get("title") or "Proyecto sin título"),
+        str(payload.get("language") or "es"),
+        str(payload.get("description") or ""),
+    )
+    return save_project(project)
+
+
+@app.post("/api/projects/demo", status_code=201)
+async def demo_project() -> dict:
+    demo_file = SEED_DIR / "demo.json"
+    if not demo_file.exists():
+        raise HTTPException(404, "No hay proyecto demo incluido")
+    seed_demo(force=True)
+    project = json.loads(demo_file.read_text(encoding="utf-8"))
+    return load_project(project["id"])
+
+
+@app.get("/api/projects/{project_id}")
+async def get_project(project_id: str) -> dict:
+    return load_project(project_id)
+
+
+@app.put("/api/projects/{project_id}")
+async def update_project(project_id: str, payload: dict = Body(...)) -> dict:
+    current = load_project(project_id)
+    for key in ("title", "description", "language", "characters", "tracks", "clips"):
+        if key in payload:
+            current[key] = payload[key]
+    return save_project(current)
+
+
+@app.delete("/api/projects/{project_id}", status_code=204)
+async def delete_project(project_id: str) -> None:
+    path = project_path(project_id)
+    if not path.exists():
+        raise HTTPException(404, "Proyecto no encontrado")
+    path.unlink()
+    return None
+
+
+@app.post("/api/projects/{project_id}/characters", status_code=201)
+async def add_character(project_id: str, payload: dict = Body(...)) -> dict:
+    project = load_project(project_id)
+    name = str(payload.get("name") or "Personaje").strip()
+    character = {
+        "id": new_id("char"),
+        "name": name,
+        "voice": payload.get("voice") or "Ximena_es_F_1",
+        "language": payload.get("language") or project.get("language", "es"),
+        "attitude": payload.get("attitude") or "neutral",
+        "speed": float(payload.get("speed") or 1.0),
+        "color": payload.get("color") or COLORS[len(project["characters"]) % len(COLORS)],
+        "notes": payload.get("notes") or "",
+    }
+    project["characters"].append(character)
+    save_project(project)
+    return character
+
+
+@app.patch("/api/projects/{project_id}/characters/{character_id}")
+async def update_character(project_id: str, character_id: str, payload: dict = Body(...)) -> dict:
+    project = load_project(project_id)
+    character = find_character(project, character_id)
+    if not character:
+        raise HTTPException(404, "Personaje no encontrado")
+    for key in ("name", "voice", "language", "attitude", "speed", "color", "notes"):
+        if key in payload:
+            character[key] = payload[key]
+    save_project(project)
+    return character
+
+
+@app.delete("/api/projects/{project_id}/characters/{character_id}", status_code=204)
+async def delete_character(project_id: str, character_id: str) -> None:
+    project = load_project(project_id)
+    project["characters"] = [c for c in project["characters"] if c.get("id") != character_id]
+    for clip in project["clips"]:
+        if clip.get("characterId") == character_id:
+            clip["characterId"] = None
+    save_project(project)
+    return None
+
+
+@app.post("/api/projects/{project_id}/clips", status_code=201)
+async def add_clip(project_id: str, payload: dict = Body(...)) -> dict:
+    project = load_project(project_id)
+    track_id = payload.get("trackId") or "track_voice"
+    track = find_track(project, track_id)
+    character = find_character(project, payload.get("characterId"))
+    text = str(payload.get("text") or "").strip()
+    clip_type = payload.get("type") or ("dialogue" if track["kind"] == "voice" else track["kind"])
+    start = payload.get("start")
+    if start is None:
+        start = round(track_end(project, track_id) + 0.25, 2)
+    duration = float(payload.get("duration") or estimate_duration(text))
+    clip = {
+        "id": new_id("clip"),
+        "trackId": track_id,
+        "type": clip_type,
+        "characterId": payload.get("characterId"),
+        "text": text,
+        "voice": payload.get("voice") or (character or {}).get("voice"),
+        "language": payload.get("language") or (character or {}).get("language") or project.get("language", "es"),
+        "attitude": payload.get("attitude") or (character or {}).get("attitude") or "neutral",
+        "speed": float(payload.get("speed") or (character or {}).get("speed") or 1.0),
+        "seed": int(payload.get("seed") or 42),
+        "start": max(0.0, round(float(start), 2)),
+        "sourceDuration": round(duration, 2),
+        "trimStart": 0.0,
+        "trimEnd": 0.0,
+        "duration": round(duration, 2),
+        "volume": float(payload.get("volume") if payload.get("volume") is not None else 1.0),
+        "fadeIn": float(payload.get("fadeIn") or 0.0),
+        "fadeOut": float(payload.get("fadeOut") or 0.0),
+        "audio": None,
+        "peaks": [],
+        "status": "idle",
+        "error": None,
+    }
+    project["clips"].append(clip)
+    save_project(project)
+    return clip
+
+
+@app.patch("/api/projects/{project_id}/clips/{clip_id}")
+async def update_clip(project_id: str, clip_id: str, payload: dict = Body(...)) -> dict:
+    project = load_project(project_id)
+    clip = find_clip(project, clip_id)
+    audio_fields = {"text", "voice", "language", "speed", "seed", "attitude"}
+    invalidate = False
+    for key in ("text", "voice", "language", "attitude", "speed", "seed", "start", "trimStart",
+                "trimEnd", "sourceDuration", "volume", "fadeIn", "fadeOut", "trackId",
+                "characterId", "type"):
+        if key not in payload:
+            continue
+        value = payload[key]
+        if key in ("start", "trimStart", "trimEnd", "sourceDuration", "volume", "fadeIn", "fadeOut"):
+            value = float(value)
+        if key == "speed":
+            value = float(value)
+        if key == "seed":
+            value = int(value)
+        clip[key] = value
+        if key in audio_fields and clip.get("audio"):
+            invalidate = True
+    if "characterId" in payload and payload["characterId"]:
+        character = find_character(project, payload["characterId"])
+        if character:
+            if "voice" not in payload:
+                clip["voice"] = character.get("voice")
+            if "language" not in payload:
+                clip["language"] = character.get("language")
+    clip["start"] = max(0.0, round(float(clip.get("start", 0)), 3))
+    clip["trimStart"] = max(0.0, float(clip.get("trimStart", 0)))
+    clip["trimEnd"] = max(0.0, float(clip.get("trimEnd", 0)))
+    source = max(0.05, float(clip.get("sourceDuration", clip.get("duration", 1.0))))
+    clip["sourceDuration"] = round(source, 3)
+    if clip["trimStart"] + clip["trimEnd"] > source - 0.05:
+        clip["trimEnd"] = max(0.0, source - clip["trimStart"] - 0.05)
+    clip["duration"] = round(max(0.05, source - clip["trimStart"] - clip["trimEnd"]), 3)
+    if invalidate and clip.get("status") == "ready":
+        clip["status"] = "stale"
+    save_project(project)
+    return clip
+
+
+@app.delete("/api/projects/{project_id}/clips/{clip_id}", status_code=204)
+async def delete_clip(project_id: str, clip_id: str) -> None:
+    project = load_project(project_id)
+    clip = find_clip(project, clip_id)
+    project["clips"] = [c for c in project["clips"] if c.get("id") != clip_id]
+    if clip.get("audio"):
+        used = any(c.get("audio") == clip["audio"] for c in project["clips"])
+        if not used:
+            (AUDIO_DIR / clip["audio"]).unlink(missing_ok=True)
+    save_project(project)
+    return None
+
+
+@app.post("/api/projects/{project_id}/clips/{clip_id}/generate")
+async def generate_clip(project_id: str, clip_id: str) -> dict:
+    project = load_project(project_id)
+    clip = find_clip(project, clip_id)
+    text = str(clip.get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, "El clip no tiene texto")
+    if len(text) > MAX_TEXT:
+        raise HTTPException(400, f"Texto demasiado largo (máximo {MAX_TEXT} caracteres)")
+    voice = resolve_voice(project, clip)
+    language = resolve_language(project, clip)
+    speed = resolve_speed(project, clip)
+    payload = {
+        "input": text,
+        "lang": language,
+        "voice": voice,
+        "seed": int(clip.get("seed") or 42),
+        "speed": max(0.5, min(1.6, speed)),
+    }
+    clip["status"] = "generating"
+    clip["error"] = None
+    save_project(project)
+    try:
+        async with _tts_lock:
+            async with httpx.AsyncClient(timeout=240) as client:
+                response = await client.post(f"{ZONOS_URL}/tts", json=payload)
+                response.raise_for_status()
+                raw = response.content
+        if len(raw) < 200:
+            raise RuntimeError("ZONOS3 devolvió audio vacío")
+        data, rate = read_wav_bytes(raw)
+        data = resample(data, rate)
+        filename = f"{project_id}_{clip_id}.wav"
+        write_wav(AUDIO_DIR / filename, data)
+        clip.update({
+            "audio": filename,
+            "voice": voice,
+            "language": language,
+            "sourceDuration": round(len(data) / SR, 3),
+            "trimStart": 0.0,
+            "trimEnd": 0.0,
+            "duration": round(len(data) / SR, 3),
+            "peaks": peaks_of(data),
+            "status": "ready",
+            "error": None,
+            "generatedAt": now_iso(),
+        })
+    except Exception as exc:
+        clip["status"] = "error"
+        clip["error"] = str(exc)
+    save_project(project)
+    return clip
+
+
+@app.post("/api/projects/{project_id}/generate")
+async def generate_all(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    clip_ids = payload.get("clipIds")
+    missing_only = bool(payload.get("missingOnly", True))
+    targets = [
+        clip for clip in project["clips"]
+        if clip.get("text") and (not clip_ids or clip.get("id") in clip_ids)
+        and (not missing_only or clip.get("status") != "ready")
+    ]
+    generated = 0
+    errors = []
+    for clip in targets:
+        result = await generate_clip(project_id, clip["id"])
+        if result.get("status") == "ready":
+            generated += 1
+        else:
+            errors.append({"clipId": clip["id"], "error": result.get("error")})
+    return {"generated": generated, "errors": errors, "project": load_project(project_id)}
+
+
+@app.post("/api/projects/{project_id}/audio", status_code=201)
+async def upload_audio(
+    project_id: str,
+    request: Request,
+    trackId: str = Query(...),
+    start: float = Query(0.0),
+    name: str = Query("audio.wav"),
+) -> dict:
+    project = load_project(project_id)
+    track = find_track(project, trackId)
+    raw = await request.body()
+    if len(raw) < 100:
+        raise HTTPException(400, "Audio vacío")
+    try:
+        data, rate = read_wav_bytes(raw)
+    except Exception as exc:
+        raise HTTPException(400, f"WAV inválido: {exc}") from exc
+    data = resample(data, rate)
+    filename = f"{project_id}_upload_{uuid.uuid4().hex[:8]}.wav"
+    write_wav(AUDIO_DIR / filename, data)
+    clip_type = {"voice": "dialogue", "ambience": "ambience", "music": "music", "sfx": "sfx"}.get(track["kind"], "sfx")
+    clip = {
+        "id": new_id("clip"),
+        "trackId": trackId,
+        "type": clip_type,
+        "characterId": None,
+        "text": name,
+        "voice": None,
+        "language": project.get("language", "es"),
+        "attitude": "neutral",
+        "speed": 1.0,
+        "seed": 42,
+        "start": max(0.0, round(float(start), 2)),
+        "sourceDuration": round(len(data) / SR, 3),
+        "trimStart": 0.0,
+        "trimEnd": 0.0,
+        "duration": round(len(data) / SR, 3),
+        "volume": 1.0,
+        "fadeIn": 0.0,
+        "fadeOut": 0.0,
+        "audio": filename,
+        "peaks": peaks_of(data),
+        "status": "ready",
+        "error": None,
+    }
+    project["clips"].append(clip)
+    save_project(project)
+    return clip
+
+
+@app.post("/api/projects/{project_id}/render")
+async def render_project(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    tracks = {track["id"]: track for track in project.get("tracks", [])}
+    clips = [clip for clip in project.get("clips", []) if clip.get("audio")]
+    if not clips:
+        raise HTTPException(400, "No hay audio para mezclar. Genera o sube clips primero.")
+    total = max(clip.get("start", 0) + clip.get("duration", 0) for clip in clips)
+    mix = np.zeros(int(math.ceil(total * SR)) + SR, dtype=np.float32)
+    for clip in clips:
+        track = tracks.get(clip.get("trackId"), {})
+        if track.get("muted"):
+            continue
+        path = AUDIO_DIR / str(clip["audio"])
+        if not path.exists():
+            continue
+        data, rate = read_wav(path)
+        data = resample(data, rate)
+        trim_start = int(round(float(clip.get("trimStart", 0)) * SR))
+        trim_end = int(round(float(clip.get("trimEnd", 0)) * SR))
+        piece = data[trim_start:len(data) - trim_end if trim_end else len(data)]
+        if len(piece) == 0:
+            continue
+        volume = float(clip.get("volume", 1.0)) * float(track.get("volume", 1.0))
+        fade_in = int(round(float(clip.get("fadeIn", 0)) * SR))
+        fade_out = int(round(float(clip.get("fadeOut", 0)) * SR))
+        if fade_in > 0:
+            fade_in = min(fade_in, len(piece))
+            piece = piece.copy()
+            piece[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
+        if fade_out > 0:
+            fade_out = min(fade_out, len(piece))
+            piece = piece.copy()
+            piece[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
+        offset = int(round(float(clip.get("start", 0)) * SR))
+        end = min(offset + len(piece), len(mix))
+        mix[offset:end] += piece[:end - offset] * volume
+    peak = float(np.max(np.abs(mix))) if len(mix) else 0.0
+    if peak > 0.99:
+        mix *= 0.99 / peak
+    duration = round(len(mix) / SR, 2)
+    filename = f"{project_id}_mix.wav"
+    write_wav(EXPORT_DIR / filename, mix)
+    return {
+        "url": f"/api/audio/{filename}",
+        "filename": filename,
+        "duration": duration,
+        "size": (EXPORT_DIR / filename).stat().st_size,
+    }
+
+
+@app.get("/api/audio/{filename}")
+async def get_audio(filename: str) -> FileResponse:
+    name = Path(filename).name
+    for folder in (AUDIO_DIR, EXPORT_DIR):
+        path = folder / name
+        if path.exists():
+            return FileResponse(path, media_type="audio/wav", filename=name)
+    raise HTTPException(404, "Audio no encontrado")
+
+
+@app.post("/api/projects/import-script", status_code=201)
+async def import_script(payload: dict = Body(...)) -> dict:
+    script = payload.get("script") if isinstance(payload.get("script"), dict) else payload
+    if not isinstance(script, dict) or not script.get("lineas"):
+        raise HTTPException(400, "El guion necesita una lista 'lineas'")
+    title = str(payload.get("title") or script.get("titulo") or "Guion importado")
+    project = new_project(title, str(script.get("idioma_principal") or "es"), str(script.get("descripcion") or ""))
+    palette = COLORS
+    character_map: dict[str, str] = {}
+    for index, (key, data) in enumerate((script.get("personajes") or {}).items()):
+        character = {
+            "id": new_id("char"),
+            "name": data.get("nombre") or key,
+            "voice": data.get("voz") or "Ximena_es_F_1",
+            "language": data.get("lang") or project["language"],
+            "attitude": "neutral",
+            "speed": float(data.get("speed") or 1.0),
+            "color": palette[index % len(palette)],
+            "notes": data.get("descripcion") or "",
+        }
+        project["characters"].append(character)
+        character_map[key] = character["id"]
+    pause_same = float(script.get("pausa_misma_voz", 0.30))
+    pause_change = float(script.get("pausa_cambio_voz", 0.55))
+    cursor = 0.4
+    previous_character = None
+    for line in script["lineas"]:
+        text = str(line.get("texto") or "").strip()
+        if not text:
+            continue
+        kind = line.get("tipo", "dialogo")
+        character_id = character_map.get(line.get("personaje"))
+        character = find_character(project, character_id)
+        duration = estimate_duration(text)
+        clip = {
+            "id": new_id("clip"),
+            "trackId": "track_voice",
+            "type": {"narracion": "narration", "pensamiento": "thought"}.get(kind, "dialogue"),
+            "characterId": character_id,
+            "text": text,
+            "voice": (character or {}).get("voice"),
+            "language": (character or {}).get("language") or project["language"],
+            "attitude": {"narracion": "narracion", "pensamiento": "pensamiento"}.get(kind, "neutral"),
+            "speed": float((character or {}).get("speed") or 1.0) * (0.9 if kind == "pensamiento" else 1.0),
+            "seed": 42,
+            "start": round(cursor, 2),
+            "sourceDuration": duration,
+            "trimStart": 0.0,
+            "trimEnd": 0.0,
+            "duration": duration,
+            "volume": 0.72 if kind == "pensamiento" else 1.0,
+            "fadeIn": 0.0,
+            "fadeOut": 0.0,
+            "audio": None,
+            "peaks": [],
+            "status": "idle",
+            "error": None,
+        }
+        project["clips"].append(clip)
+        cursor += duration
+        if kind == "pensamiento":
+            cursor += 0.22
+        elif previous_character == character_id:
+            cursor += pause_same
+        else:
+            cursor += pause_change
+        previous_character = character_id
+    total = cursor
+    for entry in script.get("fondo") or []:
+        text = str(entry.get("texto") or "").strip()
+        if not text:
+            continue
+        character_id = character_map.get(entry.get("personaje"))
+        character = find_character(project, character_id)
+        duration = estimate_duration(text)
+        project["clips"].append({
+            "id": new_id("clip"),
+            "trackId": "track_ambience",
+            "type": "ambience",
+            "characterId": character_id,
+            "text": text,
+            "voice": (character or {}).get("voice"),
+            "language": (character or {}).get("language") or project["language"],
+            "attitude": "neutral",
+            "speed": float((character or {}).get("speed") or 1.0),
+            "seed": 42,
+            "start": round(float(entry.get("posicion", 0.0)) * total, 2),
+            "sourceDuration": duration,
+            "trimStart": 0.0,
+            "trimEnd": 0.0,
+            "duration": duration,
+            "volume": float((character or {}).get("gain") or 0.2),
+            "fadeIn": 0.2,
+            "fadeOut": 0.4,
+            "audio": None,
+            "peaks": [],
+            "status": "idle",
+            "error": None,
+        })
+    return save_project(project)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "studio.server:app",
+        host=os.getenv("STUDIO_HOST", "127.0.0.1"),
+        port=int(os.getenv("STUDIO_PORT", "8787")),
+        reload=False,
+    )

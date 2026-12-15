@@ -1,0 +1,84 @@
+import type {
+  RenderResult,
+  StudioClip,
+  StudioHealth,
+  StudioProject,
+  StudioProjectSummary,
+  StudioVoice,
+} from './types'
+
+const BASE = (import.meta.env.VITE_STUDIO_API_URL as string | undefined) ?? '/studio-api'
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: {
+      ...(init?.body && !(init.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  })
+  if (!response.ok) {
+    let detail = response.statusText
+    try {
+      const payload = await response.json()
+      detail = typeof payload.detail === 'string' ? payload.detail : JSON.stringify(payload.detail ?? payload)
+    } catch {
+      // keep status text
+    }
+    throw new Error(detail || `Error ${response.status}`)
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+export const audioUrl = (filename: string) => `${BASE}/api/audio/${filename}`
+
+export const studioApi = {
+  health: () => request<StudioHealth>('/api/health'),
+  voices: () => request<StudioVoice[]>('/api/voices'),
+  projects: () => request<StudioProjectSummary[]>('/api/projects'),
+  project: (id: string) => request<StudioProject>(`/api/projects/${id}`),
+  createProject: (title: string, language = 'es') =>
+    request<StudioProject>('/api/projects', { method: 'POST', body: JSON.stringify({ title, language }) }),
+  demo: () => request<StudioProject>('/api/projects/demo', { method: 'POST', body: '{}' }),
+  updateProject: (project: StudioProject) =>
+    request<StudioProject>(`/api/projects/${project.id}`, { method: 'PUT', body: JSON.stringify(project) }),
+  deleteProject: (id: string) => request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+  importScript: (script: unknown, title?: string) =>
+    request<StudioProject>('/api/projects/import-script', {
+      method: 'POST',
+      body: JSON.stringify({ script, title }),
+    }),
+  addCharacter: (projectId: string, fields: Record<string, unknown>) =>
+    request(`/api/projects/${projectId}/characters`, { method: 'POST', body: JSON.stringify(fields) }),
+  updateCharacter: (projectId: string, characterId: string, fields: Record<string, unknown>) =>
+    request(`/api/projects/${projectId}/characters/${characterId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(fields),
+    }),
+  deleteCharacter: (projectId: string, characterId: string) =>
+    request<void>(`/api/projects/${projectId}/characters/${characterId}`, { method: 'DELETE' }),
+  addClip: (projectId: string, fields: Record<string, unknown>) =>
+    request<StudioClip>(`/api/projects/${projectId}/clips`, { method: 'POST', body: JSON.stringify(fields) }),
+  updateClip: (projectId: string, clipId: string, fields: Record<string, unknown>) =>
+    request<StudioClip>(`/api/projects/${projectId}/clips/${clipId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(fields),
+    }),
+  deleteClip: (projectId: string, clipId: string) =>
+    request<void>(`/api/projects/${projectId}/clips/${clipId}`, { method: 'DELETE' }),
+  generateClip: (projectId: string, clipId: string) =>
+    request<StudioClip>(`/api/projects/${projectId}/clips/${clipId}/generate`, { method: 'POST', body: '{}' }),
+  generateAll: (projectId: string, missingOnly = true) =>
+    request<{ generated: number; errors: { clipId: string; error: string }[]; project: StudioProject }>(
+      `/api/projects/${projectId}/generate`,
+      { method: 'POST', body: JSON.stringify({ missingOnly }) },
+    ),
+  uploadAudio: (projectId: string, trackId: string, blob: Blob, start: number, name: string) =>
+    request<StudioClip>(
+      `/api/projects/${projectId}/audio?trackId=${encodeURIComponent(trackId)}&start=${start}&name=${encodeURIComponent(name)}`,
+      { method: 'POST', body: blob, headers: { 'Content-Type': 'audio/wav' } },
+    ),
+  render: (projectId: string) =>
+    request<RenderResult>(`/api/projects/${projectId}/render`, { method: 'POST', body: '{}' }),
+}

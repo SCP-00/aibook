@@ -1,0 +1,130 @@
+export type TrackKind = 'voice' | 'ambience' | 'music' | 'sfx'
+export type ClipType = 'dialogue' | 'narration' | 'thought' | 'ambience' | 'music' | 'sfx'
+export type ClipStatus = 'idle' | 'generating' | 'ready' | 'stale' | 'error'
+
+export interface StudioCharacter {
+  id: string
+  name: string
+  voice: string
+  language: string
+  attitude: string
+  speed: number
+  color: string
+  notes?: string
+}
+
+export interface StudioTrack {
+  id: string
+  name: string
+  kind: TrackKind
+  volume: number
+  muted: boolean
+  color?: string
+}
+
+export interface StudioClip {
+  id: string
+  trackId: string
+  type: ClipType
+  characterId?: string | null
+  text: string
+  voice?: string | null
+  language?: string
+  attitude?: string
+  speed?: number
+  seed?: number
+  start: number
+  sourceDuration: number
+  trimStart: number
+  trimEnd: number
+  duration: number
+  volume: number
+  fadeIn: number
+  fadeOut: number
+  audio?: string | null
+  peaks?: number[]
+  status: ClipStatus
+  error?: string | null
+  generatedAt?: string
+}
+
+export interface StudioProject {
+  id: string
+  title: string
+  description: string
+  language: string
+  characters: StudioCharacter[]
+  tracks: StudioTrack[]
+  clips: StudioClip[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StudioProjectSummary {
+  id: string
+  title: string
+  description: string
+  language: string
+  updatedAt: string
+  clipCount: number
+  characterCount: number
+  duration: number
+  readyCount: number
+}
+
+export interface StudioVoice {
+  name: string
+  voice: string
+  character: string
+  language: string
+  languageLabel: string
+  gender: string
+  genderCode: string
+  style: string
+  styleLabel: string
+  label: string
+}
+
+export interface StudioHealth {
+  ok: boolean
+  zonos: { available: boolean; url: string; error?: string | null }
+  voices: number
+  projects: number
+}
+
+export interface RenderResult {
+  url: string
+  filename: string
+  duration: number
+  size: number
+}
+
+export const ATTITUDES = [
+  { id: 'neutral', label: 'Neutral' },
+  { id: 'narracion', label: 'Narración' },
+  { id: 'alegre', label: 'Alegre' },
+  { id: 'emocionado', label: 'Emocionado' },
+  { id: 'serio', label: 'Serio' },
+  { id: 'triste', label: 'Triste' },
+  { id: 'suspenso', label: 'Suspenso' },
+  { id: 'miedo', label: 'Miedo' },
+  { id: 'enojado', label: 'Enojado' },
+  { id: 'susurro', label: 'Susurro' },
+  { id: 'pensamiento', label: 'Pensamiento' },
+]
+
+export const LANGUAGES = [
+  { id: 'es', label: 'Español' },
+  { id: 'en', label: 'Inglés' },
+  { id: 'ja', label: 'Japonés' },
+  { id: 'zh', label: 'Chino' },
+  { id: 'fr', label: 'Francés' },
+  { id: 'de', label: 'Alemán' },
+  { id: 'pt', label: 'Portugués' },
+  { id: 'ko', label: 'Coreano' },
+  { id: 'it', label: 'Italiano' },
+  { id: 'hi', label: 'Hindi' },
+  { id: 'te', label: 'Telugu' },
+]
+
+export const TRACK_HEIGHT = 92

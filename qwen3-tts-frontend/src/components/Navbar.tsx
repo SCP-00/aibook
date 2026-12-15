@@ -1,4 +1,4 @@
-import { Menu, LogOut, Users, Settings, Globe, Home, Mic, BookOpen } from 'lucide-react'
+import { Menu, LogOut, Users, Settings, Globe, Home, Mic, BookOpen, AudioLines } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -35,13 +35,19 @@ export function Navbar({ onToggleSidebar }: NavbarProps) {
         </Button>
       )}
 
-      {location.pathname !== '/' && (
-        <Link to="/" className="mr-auto">
+      {location.pathname !== '/tts' && (
+        <Link to="/tts" className="mr-auto">
           <Button variant="ghost" size="icon">
             <Home className="h-5 w-5" />
           </Button>
         </Link>
       )}
+
+      <Link to="/studio">
+        <Button variant="ghost" size="icon" title="AIbook Studio">
+          <AudioLines className="h-5 w-5" />
+        </Button>
+      </Link>
 
       <Link to="/voices">
         <Button variant="ghost" size="icon">

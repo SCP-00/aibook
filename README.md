@@ -20,12 +20,34 @@ This is a maintained fork of [bdim404/Qwen3-TTS-WebUI](https://github.com/bdim40
 - ✂️ **Long-text chunking** — sentence-based chunking (≤400 chars) + WAV concatenation: books of any length synthesize to completion instead of dying mid-job
 - ⏱ **Real generation telemetry** — per-job latency metrics and error surfacing (a failed job is reported, not silently stuck)
 
-## 🚀 Quick start
+## 🎚 AIbook Studio (editor de audio por texto)
+
+Interfaz tipo editor de vídeo para crear audio con texto: pistas, línea de tiempo, formas de onda, recortes, fundidos, capas de fondo, voces, actitud e idioma. Incluye CLI y servidor MCP para uso agéntico.
 
 ```bash
 git clone https://github.com/SCP-00/aibook.git
 cd aibook
 
+# 1) Estudio (Python + numpy, sin torch)
+python -m venv .venv-studio
+.venv-studio/Scripts/python.exe -m pip install -r studio/requirements.txt
+.venv-studio/Scripts/python.exe studio/cli.py serve     # API :8787
+
+# 2) ZONOS3-Mini local (:9931) — ver docs/guia-audiolibro-zonos.md
+
+# 3) Frontend
+cd qwen3-tts-frontend && npm install && npm run dev
+```
+
+Abre `http://127.0.0.1:5173/studio`. La primera vez carga un demo con 34 clips reales.
+
+- CLI: `python studio/cli.py --help`
+- MCP: `python studio/cli.py mcp-config`
+- Guía completa: [`studio/README.md`](studio/README.md)
+
+## 🚀 Quick start (backend clásico)
+
+```bash
 # Backend
 pip install -r qwen3-tts-backend/requirements.txt
 uvicorn main:app --port 8000        # from qwen3-tts-backend/
@@ -34,7 +56,7 @@ uvicorn main:app --port 8000        # from qwen3-tts-backend/
 cd qwen3-tts-frontend && npm install && npm run dev
 ```
 
-**Models:** [Qwen3-TTS-12Hz](https://huggingface.co/Qwen) family — Base (voice clone), CustomVoice (preset speakers), VoiceDesign (voice from description). ~3.5GB each, loaded one at a time.
+**Models:** [Qwen3-TTS-12Hz](https://huggingface.co/Qwen) family — Base (voice clone), CustomVoice (preset speakers), VoiceDesign (voice from description). ~3.5GB each, loaded one at a time. The Studio uses ZONOS3-Mini by default (`studio/`).
 
 Docker setup available in [`docker/`](docker/). Full upstream docs in [`docs/`](docs/).
 

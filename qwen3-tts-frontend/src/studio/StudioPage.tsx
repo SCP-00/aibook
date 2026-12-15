@@ -1,0 +1,642 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AudioLines, Loader2, Plus, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { studioApi } from './api'
+import { fileToWav } from './audio'
+import { useStudioPlayer } from './useStudioPlayer'
+import { Inspector } from './components/Inspector'
+import { LeftPanel } from './components/LeftPanel'
+import { Timeline } from './components/Timeline'
+import { TopBar } from './components/TopBar'
+import type {
+  RenderResult,
+  StudioCharacter,
+  StudioClip,
+  StudioHealth,
+  StudioProject,
+  StudioProjectSummary,
+  StudioTrack,
+  StudioVoice,
+} from './types'
+
+const DEFAULT_VOICES: Record<string, string> = {
+  es: 'Ximena_es_F_1',
+  en: 'Savannah_en-American_F_1',
+  ja: 'Meilin_zh-energetic_F_1',
+  zh: 'Meilin_zh-energetic_F_1',
+  fr: 'Gaspard_fr_M_1',
+  de: 'Liesel_de_F_1',
+  pt: 'Leonor_pt_F_1',
+  ko: 'Seoyeon_ko_F_1',
+  it: 'Ginevra_it_F_1',
+  hi: 'Ananya_hi_F_1',
+  te: 'Sravya_te_F_1',
+}
+
+const COLORS = ['#38bdf8', '#f472b6', '#a78bfa', '#34d399', '#f59e0b', '#fb7185', '#22d3ee', '#c084fc']
+
+export default function StudioPage() {
+  const [projects, setProjects] = useState<StudioProjectSummary[]>([])
+  const [project, setProject] = useState<StudioProject | null>(null)
+  const [voices, setVoices] = useState<StudioVoice[]>([])
+  const [health, setHealth] = useState<StudioHealth | null>(null)
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null)
+  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null)
+  const [pps, setPps] = useState(64)
+  const [generatingIds, setGeneratingIds] = useState<Set<string>>(new Set())
+  const [saving, setSaving] = useState(false)
+  const [rendering, setRendering] = useState(false)
+  const [renderResult, setRenderResult] = useState<RenderResult | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const readyRef = useRef(false)
+  const player = useStudioPlayer(project)
+
+  const selectedClip = useMemo(
+    () => project?.clips.find((clip) => clip.id === selectedClipId) ?? null,
+    [project, selectedClipId],
+  )
+  const selectedCharacter = useMemo(
+    () => project?.characters.find((character) => character.id === selectedCharacterId) ?? null,
+    [project, selectedCharacterId],
+  )
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      setProjects(await studioApi.projects())
+    } catch {
+      // keep the current list
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const [healthData, voiceData, list] = await Promise.all([
+          studioApi.health(),
+          studioApi.voices(),
+          studioApi.projects(),
+        ])
+        if (cancelled) return
+        setHealth(healthData)
+        setVoices(voiceData)
+        setProjects(list)
+        let first: StudioProject
+        if (list.length > 0) {
+          first = await studioApi.project(list[0].id)
+        } else {
+          try {
+            first = await studioApi.demo()
+          } catch {
+            first = await studioApi.createProject('Mi primer audiolibro')
+          }
+        }
+        if (cancelled) return
+        readyRef.current = true
+        setProject(first)
+        setSelectedClipId(first.clips[0]?.id ?? null)
+        setSelectedCharacterId(first.characters[0]?.id ?? null)
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'No se pudo cargar AIbook Studio')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!project || !readyRef.current) return
+    setSaving(true)
+    const timer = setTimeout(async () => {
+      try {
+        await studioApi.updateProject(project)
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'No se pudo guardar el proyecto')
+      } finally {
+        setSaving(false)
+      }
+    }, 700)
+    return () => clearTimeout(timer)
+  }, [project])
+
+  const updateClip = useCallback((clipId: string, fields: Partial<StudioClip>) => {
+    setProject((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        clips: prev.clips.map((clip) => {
+          if (clip.id !== clipId) return clip
+          const next: StudioClip = { ...clip, ...fields }
+          if (fields.characterId) {
+            const character = prev.characters.find((item) => item.id === fields.characterId)
+            if (character) {
+              if (fields.voice === undefined) next.voice = character.voice
+              if (fields.language === undefined) next.language = character.language
+              if (fields.attitude === undefined) next.attitude = character.attitude
+              if (fields.speed === undefined) next.speed = character.speed
+            }
+          }
+          if ('trimStart' in fields || 'trimEnd' in fields || 'sourceDuration' in fields) {
+            next.duration = Math.max(0.05, next.sourceDuration - next.trimStart - next.trimEnd)
+          }
+          const audioChanged = ['text', 'voice', 'language', 'speed', 'seed', 'attitude'].some((key) => key in fields)
+          if (audioChanged && next.audio && next.status === 'ready') next.status = 'stale'
+          return next
+        }),
+      }
+    })
+  }, [])
+
+  const updateCharacter = useCallback((characterId: string, fields: Partial<StudioCharacter>) => {
+    setProject((prev) => prev ? {
+      ...prev,
+      characters: prev.characters.map((character) => (
+        character.id === characterId ? { ...character, ...fields } : character
+      )),
+    } : prev)
+  }, [])
+
+  const updateTrack = useCallback((trackId: string, fields: Partial<StudioTrack>) => {
+    setProject((prev) => prev ? {
+      ...prev,
+      tracks: prev.tracks.map((track) => (track.id === trackId ? { ...track, ...fields } : track)),
+    } : prev)
+  }, [])
+
+  const createLine = useCallback(async (character: StudioCharacter, trackId = 'track_voice', start?: number) => {
+    if (!project) return
+    try {
+      const clip = await studioApi.addClip(project.id, {
+        text: 'Nueva línea',
+        characterId: character.id,
+        trackId,
+        start: start ?? player.position,
+        attitude: character.attitude,
+        speed: character.speed,
+        volume: trackId === 'track_voice' ? 1 : 0.5,
+        type: trackId === 'track_voice' ? 'dialogue' : 'ambience',
+      })
+      setProject((prev) => prev ? { ...prev, clips: [...prev.clips, clip] } : prev)
+      setSelectedClipId(clip.id)
+      setSelectedCharacterId(character.id)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo añadir la línea')
+    }
+  }, [player.position, project])
+
+  const addLine = useCallback(async (trackId = 'track_voice', start?: number) => {
+    if (!project) return
+    let character = project.characters.find((item) => item.id === selectedCharacterId) ?? project.characters[0]
+    if (!character) {
+      try {
+        character = await studioApi.addCharacter(project.id, {
+          name: 'Narrador',
+          voice: DEFAULT_VOICES[project.language] ?? DEFAULT_VOICES.es,
+          language: project.language,
+          attitude: 'narracion',
+          speed: 1,
+          color: COLORS[0],
+        }) as StudioCharacter
+        setProject((prev) => prev ? { ...prev, characters: [...prev.characters, character as StudioCharacter] } : prev)
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'No se pudo crear el personaje')
+        return
+      }
+    }
+    if (!character) return
+    await createLine(character, trackId, start)
+  }, [createLine, project, selectedCharacterId])
+
+  const addLineForCharacter = useCallback(async (characterId: string) => {
+    if (!project) return
+    const character = project.characters.find((item) => item.id === characterId)
+    if (character) await createLine(character)
+  }, [createLine, project])
+
+  const addCharacter = useCallback(async () => {
+    if (!project) return
+    try {
+      const created = await studioApi.addCharacter(project.id, {
+        name: `Personaje ${project.characters.length + 1}`,
+        voice: DEFAULT_VOICES[project.language] ?? DEFAULT_VOICES.es,
+        language: project.language,
+        attitude: 'neutral',
+        speed: 1,
+        color: COLORS[project.characters.length % COLORS.length],
+      }) as StudioCharacter
+      setProject((prev) => prev ? { ...prev, characters: [...prev.characters, created] } : prev)
+      setSelectedCharacterId(created.id)
+      setSelectedClipId(null)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo crear el personaje')
+    }
+  }, [project])
+
+  const assignVoice = useCallback((voice: string) => {
+    if (selectedClipId) {
+      updateClip(selectedClipId, { voice })
+      toast.success(`Voz aplicada al clip: ${voice}`)
+      return
+    }
+    if (selectedCharacterId) {
+      updateCharacter(selectedCharacterId, { voice })
+      toast.success(`Voz aplicada al personaje: ${voice}`)
+      return
+    }
+    toast.info('Selecciona un personaje o una línea primero')
+  }, [selectedCharacterId, selectedClipId, updateCharacter, updateClip])
+
+  const generateClip = useCallback(async (clipId: string) => {
+    if (!project) return
+    const clip = project.clips.find((item) => item.id === clipId)
+    if (!clip || !clip.text.trim()) {
+      toast.error('La línea no tiene texto')
+      return
+    }
+    setGeneratingIds((prev) => new Set(prev).add(clipId))
+    try {
+      const updated = await studioApi.generateClip(project.id, clipId)
+      setProject((prev) => prev ? {
+        ...prev,
+        clips: prev.clips.map((item) => (item.id === clipId ? updated : item)),
+      } : prev)
+      if (updated.status === 'error') {
+        toast.error(updated.error ?? 'ZONOS3 no pudo generar el audio')
+      } else {
+        toast.success('Audio generado')
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo generar el audio')
+    } finally {
+      setGeneratingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(clipId)
+        return next
+      })
+    }
+  }, [project])
+
+  const generatePending = useCallback(async () => {
+    if (!project) return
+    const pending = project.clips.filter((clip) => clip.text.trim() && clip.status !== 'ready')
+    if (pending.length === 0) {
+      toast.info('No hay líneas pendientes')
+      return
+    }
+    for (const clip of pending) {
+      await generateClip(clip.id)
+    }
+    toast.success(`Generación terminada: ${pending.length} líneas`)
+  }, [generateClip, project])
+
+  const render = useCallback(async () => {
+    if (!project) return
+    setRendering(true)
+    try {
+      const result = await studioApi.render(project.id)
+      setRenderResult(result)
+      toast.success(`Mezcla lista: ${result.duration.toFixed(1)} s`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo renderizar')
+    } finally {
+      setRendering(false)
+    }
+  }, [project])
+
+  const upload = useCallback(async (trackId: string, file: File, start: number) => {
+    if (!project) return
+    try {
+      const wav = await fileToWav(file)
+      const clip = await studioApi.uploadAudio(project.id, trackId, wav, start, file.name)
+      setProject((prev) => prev ? { ...prev, clips: [...prev.clips, clip] } : prev)
+      setSelectedClipId(clip.id)
+      toast.success('Audio añadido a la pista')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo subir el audio')
+    }
+  }, [project])
+
+  const replaceAudio = useCallback(async (clipId: string, file: File) => {
+    if (!project) return
+    const clip = project.clips.find((item) => item.id === clipId)
+    if (!clip) return
+    try {
+      const wav = await fileToWav(file)
+      const created = await studioApi.uploadAudio(project.id, clip.trackId, wav, clip.start, file.name)
+      await studioApi.deleteClip(project.id, clipId)
+      setProject((prev) => prev ? {
+        ...prev,
+        clips: prev.clips.map((item) => (item.id === clipId ? created : item)),
+      } : prev)
+      setSelectedClipId(created.id)
+      toast.success('Audio reemplazado')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo reemplazar el audio')
+    }
+  }, [project])
+
+  const duplicateClip = useCallback(async (clip: StudioClip) => {
+    if (!project) return
+    try {
+      const created = await studioApi.addClip(project.id, {
+        text: clip.text,
+        characterId: clip.characterId,
+        trackId: clip.trackId,
+        start: clip.start + clip.duration + 0.1,
+        voice: clip.voice,
+        language: clip.language,
+        attitude: clip.attitude,
+        speed: clip.speed,
+        volume: clip.volume,
+        type: clip.type,
+      })
+      setProject((prev) => prev ? { ...prev, clips: [...prev.clips, created] } : prev)
+      setSelectedClipId(created.id)
+      toast.success('Línea duplicada. Genera su audio.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo duplicar')
+    }
+  }, [project])
+
+  const deleteClip = useCallback(async (clipId: string) => {
+    if (!project) return
+    try {
+      await studioApi.deleteClip(project.id, clipId)
+      setProject((prev) => prev ? { ...prev, clips: prev.clips.filter((item) => item.id !== clipId) } : prev)
+      if (selectedClipId === clipId) setSelectedClipId(null)
+      toast.success('Clip eliminado')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo eliminar')
+    }
+  }, [project, selectedClipId])
+
+  const deleteCharacter = useCallback(async (characterId: string) => {
+    if (!project) return
+    try {
+      await studioApi.deleteCharacter(project.id, characterId)
+      setProject((prev) => prev ? {
+        ...prev,
+        characters: prev.characters.filter((item) => item.id !== characterId),
+        clips: prev.clips.map((clip) => (
+          clip.characterId === characterId ? { ...clip, characterId: null } : clip
+        )),
+      } : prev)
+      if (selectedCharacterId === characterId) setSelectedCharacterId(null)
+      toast.success('Personaje eliminado')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo eliminar')
+    }
+  }, [project, selectedCharacterId])
+
+  const selectProject = useCallback(async (id: string) => {
+    if (!id || id === project?.id) return
+    try {
+      const next = await studioApi.project(id)
+      readyRef.current = true
+      setProject(next)
+      setSelectedClipId(next.clips[0]?.id ?? null)
+      setSelectedCharacterId(next.characters[0]?.id ?? null)
+      setRenderResult(null)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo abrir el proyecto')
+    }
+  }, [project?.id])
+
+  const newProject = useCallback(async () => {
+    const title = window.prompt('Nombre del proyecto', 'Nuevo audiolibro')
+    if (!title) return
+    try {
+      const created = await studioApi.createProject(title, project?.language ?? 'es')
+      readyRef.current = true
+      setProject(created)
+      setSelectedClipId(null)
+      setSelectedCharacterId(null)
+      setRenderResult(null)
+      await refreshProjects()
+      toast.success('Proyecto creado')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo crear el proyecto')
+    }
+  }, [project?.language, refreshProjects])
+
+  const loadDemo = useCallback(async () => {
+    try {
+      const demo = await studioApi.demo()
+      readyRef.current = true
+      setProject(demo)
+      setSelectedClipId(demo.clips[0]?.id ?? null)
+      setSelectedCharacterId(demo.characters[0]?.id ?? null)
+      setRenderResult(null)
+      await refreshProjects()
+      toast.success('Demo cargada')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo cargar la demo')
+    }
+  }, [refreshProjects])
+
+  const importScript = useCallback(async () => {
+    setImporting(true)
+    try {
+      const parsed = JSON.parse(importText)
+      const created = await studioApi.importScript(parsed)
+      readyRef.current = true
+      setProject(created)
+      setSelectedClipId(created.clips[0]?.id ?? null)
+      setSelectedCharacterId(created.characters[0]?.id ?? null)
+      setRenderResult(null)
+      setImportOpen(false)
+      setImportText('')
+      await refreshProjects()
+      toast.success('Guion importado. Genera las líneas pendientes.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'JSON inválido o importación fallida')
+    } finally {
+      setImporting(false)
+    }
+  }, [importText, refreshProjects])
+
+  const previewClip = useCallback((clip: StudioClip) => {
+    player.seek(clip.start)
+    void player.play(clip.start)
+  }, [player])
+
+  if (loading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[#080a0f] text-slate-300">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-sky-400" /> Cargando AIbook Studio…
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-[#080a0f] text-slate-100">
+      <TopBar
+        projects={projects}
+        project={project}
+        health={health}
+        saving={saving}
+        rendering={rendering}
+        generatingCount={generatingIds.size}
+        renderResult={renderResult}
+        onSelectProject={(id) => void selectProject(id)}
+        onNewProject={() => void newProject()}
+        onDemo={() => void loadDemo()}
+        onImport={() => setImportOpen(true)}
+        onGeneratePending={() => void generatePending()}
+        onRender={() => void render()}
+      />
+
+      {project ? (
+        <div className="flex min-h-0 flex-1">
+          <LeftPanel
+            project={project}
+            voices={voices}
+            selectedClipId={selectedClipId}
+            selectedCharacterId={selectedCharacterId}
+            onSelectClip={(id) => {
+              setSelectedClipId(id)
+              const clip = project.clips.find((item) => item.id === id)
+              if (clip?.characterId) setSelectedCharacterId(clip.characterId)
+            }}
+            onSelectCharacter={(id) => {
+              setSelectedCharacterId(id)
+              setSelectedClipId(null)
+            }}
+            onAddLine={() => void addLine('track_voice', player.position)}
+            onAddCharacter={() => void addCharacter()}
+            onAssignVoice={assignVoice}
+          />
+          <main className="flex min-w-0 flex-1 flex-col">
+            <Timeline
+              project={project}
+              selectedClipId={selectedClipId}
+              onSelectClip={setSelectedClipId}
+              onUpdateClip={updateClip}
+              onUpdateTrack={updateTrack}
+              onAddLine={(trackId, start) => void addLine(trackId, start)}
+              onUpload={(trackId, file, start) => void upload(trackId, file, start)}
+              onGenerate={(clipId) => void generateClip(clipId)}
+              generatingIds={generatingIds}
+              position={player.position}
+              total={player.total}
+              isPlaying={player.isPlaying}
+              onTogglePlay={player.toggle}
+              onStop={player.stop}
+              onSeek={player.seek}
+              pps={pps}
+              onPps={setPps}
+            />
+          </main>
+          <Inspector
+            project={project}
+            clip={selectedClip}
+            character={selectedCharacter}
+            voices={voices}
+            generating={selectedClip ? generatingIds.has(selectedClip.id) : false}
+            onUpdateClip={updateClip}
+            onUpdateCharacter={updateCharacter}
+            onDeleteClip={(clipId) => void deleteClip(clipId)}
+            onDeleteCharacter={(characterId) => void deleteCharacter(characterId)}
+            onGenerateClip={(clipId) => void generateClip(clipId)}
+            onPreviewClip={previewClip}
+            onAddLineForCharacter={(characterId) => void addLineForCharacter(characterId)}
+            onDuplicateClip={(clip) => void duplicateClip(clip)}
+            onReplaceAudio={(clipId, file) => void replaceAudio(clipId, file)}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-1 items-center justify-center">
+          <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#0d1118] p-6 text-center">
+            <AudioLines className="mx-auto h-8 w-8 text-sky-400" />
+            <h1 className="mt-3 text-lg font-semibold">AIbook Studio</h1>
+            <p className="mt-1 text-xs text-slate-400">
+              Convierte texto en audio con voces, tiempos y pistas. Carga la demo o crea un proyecto.
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => void loadDemo()}
+                className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+              >
+                Cargar demo
+              </button>
+              <button
+                type="button"
+                onClick={() => void newProject()}
+                className="flex items-center gap-1 rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+              >
+                <Plus className="h-3.5 w-3.5" /> Nuevo proyecto
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-white/10 bg-[#0d1118] px-3 text-[10px] text-slate-500">
+        <span>{project?.id ?? 'sin proyecto'}</span>
+        <span>{project?.clips.length ?? 0} clips</span>
+        <span>{player.total.toFixed(1)} s</span>
+        <span className="ml-auto font-mono">CLI: python studio/cli.py show {project?.id ?? '<id>'}</span>
+      </footer>
+
+      {importOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setImportOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#0d1118] p-4 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center">
+              <h2 className="text-sm font-semibold">Importar guion JSON</h2>
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="ml-auto text-slate-500 hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-2 text-[11px] text-slate-500">
+              Formato Wattpad: <code>titulo</code>, <code>personajes</code>, <code>lineas</code> y <code>fondo</code>.
+              Los tiempos se estiman; después puedes generar y ajustar.
+            </p>
+            <textarea
+              value={importText}
+              onChange={(event) => setImportText(event.target.value)}
+              rows={14}
+              placeholder='{"titulo":"Mi historia","personajes":{"ana":{"nombre":"Ana","voz":"Ximena_es_F_1","lang":"es"}},"lineas":[{"tipo":"dialogo","personaje":"ana","texto":"Hola."}]}'
+              className="w-full rounded-md border border-white/10 bg-black/40 p-2 font-mono text-[11px] text-slate-200 outline-none focus:border-sky-400/60"
+            />
+            <div className="mt-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={importing || !importText.trim()}
+                onClick={() => void importScript()}
+                className="flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
+              >
+                {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                Importar
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

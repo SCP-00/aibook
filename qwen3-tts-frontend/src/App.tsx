@@ -12,6 +12,7 @@ import LoadingScreen from '@/components/LoadingScreen'
 import { SuperAdminRoute } from '@/components/SuperAdminRoute'
 
 const Login = lazy(() => import('@/pages/Login'))
+const Studio = lazy(() => import('@/pages/Studio'))
 const Home = lazy(() => import('@/pages/Home'))
 const Settings = lazy(() => import('@/pages/Settings'))
 const UserManagement = lazy(() => import('@/pages/UserManagement'))
@@ -72,8 +73,10 @@ function App() {
                     </PublicRoute>
                   }
                 />
+                <Route path="/" element={<Navigate to="/studio" replace />} />
+                <Route path="/studio" element={<Studio />} />
                 <Route
-                  path="/"
+                  path="/tts"
                   element={
                     <ProtectedRoute>
                       <AppProvider>

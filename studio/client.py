@@ -1,0 +1,146 @@
+"""HTTP client shared by the AIbook CLI and MCP server."""
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Optional
+
+
+class StudioError(RuntimeError):
+    pass
+
+
+class StudioClient:
+    def __init__(self, base_url: Optional[str] = None, timeout: int = 300):
+        self.base_url = (base_url or os.getenv("AIBOOK_STUDIO_URL") or "http://127.0.0.1:8787").rstrip("/")
+        self.timeout = timeout
+
+    def _request(self, method: str, path: str, body: Any = None, raw: Optional[bytes] = None,
+                 headers: Optional[dict] = None) -> Any:
+        url = f"{self.base_url}{path}"
+        data = None
+        request_headers = dict(headers or {})
+        if body is not None:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            request_headers["Content-Type"] = "application/json"
+        elif raw is not None:
+            data = raw
+            request_headers.setdefault("Content-Type", "application/octet-stream")
+        request = urllib.request.Request(url, data=data, method=method, headers=request_headers)
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                payload = response.read()
+                if not payload:
+                    return None
+                content_type = response.headers.get("Content-Type", "")
+                if "application/json" in content_type:
+                    return json.loads(payload.decode("utf-8"))
+                return payload
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            try:
+                detail = json.loads(detail).get("detail", detail)
+            except Exception:
+                pass
+            raise StudioError(f"{exc.code}: {detail}") from exc
+        except urllib.error.URLError as exc:
+            raise StudioError(f"No se pudo conectar con AIbook Studio en {self.base_url}: {exc.reason}") from exc
+
+    # ── read ──────────────────────────────────────────────────────────────
+    def health(self) -> dict:
+        return self._request("GET", "/api/health")
+
+    def meta(self) -> dict:
+        return self._request("GET", "/api/meta")
+
+    def voices(self) -> list[dict]:
+        return self._request("GET", "/api/voices")
+
+    def projects(self) -> list[dict]:
+        return self._request("GET", "/api/projects")
+
+    def project(self, project_id: str) -> dict:
+        return self._request("GET", f"/api/projects/{project_id}")
+
+    # ── projects ──────────────────────────────────────────────────────────
+    def create_project(self, title: str, language: str = "es", description: str = "") -> dict:
+        return self._request("POST", "/api/projects", {"title": title, "language": language, "description": description})
+
+    def demo(self) -> dict:
+        return self._request("POST", "/api/projects/demo", {})
+
+    def update_project(self, project_id: str, project: dict) -> dict:
+        return self._request("PUT", f"/api/projects/{project_id}", project)
+
+    def delete_project(self, project_id: str) -> None:
+        self._request("DELETE", f"/api/projects/{project_id}")
+
+    def import_script(self, script: dict, title: Optional[str] = None) -> dict:
+        return self._request("POST", "/api/projects/import-script", {"script": script, "title": title})
+
+    # ── characters ────────────────────────────────────────────────────────
+    def add_character(self, project_id: str, **fields) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/characters", fields)
+
+    def update_character(self, project_id: str, character_id: str, **fields) -> dict:
+        return self._request("PATCH", f"/api/projects/{project_id}/characters/{character_id}", fields)
+
+    def delete_character(self, project_id: str, character_id: str) -> None:
+        self._request("DELETE", f"/api/projects/{project_id}/characters/{character_id}")
+
+    # ── clips ─────────────────────────────────────────────────────────────
+    def add_clip(self, project_id: str, **fields) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/clips", fields)
+
+    def update_clip(self, project_id: str, clip_id: str, **fields) -> dict:
+        return self._request("PATCH", f"/api/projects/{project_id}/clips/{clip_id}", fields)
+
+    def delete_clip(self, project_id: str, clip_id: str) -> None:
+        self._request("DELETE", f"/api/projects/{project_id}/clips/{clip_id}")
+
+    def generate_clip(self, project_id: str, clip_id: str) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/clips/{clip_id}/generate", {})
+
+    def generate_all(self, project_id: str, missing_only: bool = True, clip_ids: Optional[list[str]] = None) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/generate", {
+            "missingOnly": missing_only,
+            "clipIds": clip_ids,
+        })
+
+    # ── audio ─────────────────────────────────────────────────────────────
+    def upload_audio(self, project_id: str, track_id: str, wav_path: str, start: float = 0.0,
+                     name: Optional[str] = None) -> dict:
+        path = Path(wav_path)
+        query = urllib.parse.urlencode({
+            "trackId": track_id,
+            "start": start,
+            "name": name or path.name,
+        })
+        return self._request("POST", f"/api/projects/{project_id}/audio?{query}", raw=path.read_bytes())
+
+    def render(self, project_id: str) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/render", {})
+
+    def download(self, url: str, output: str) -> Path:
+        if url.startswith("/"):
+            url = f"{self.base_url}{url}"
+        with urllib.request.urlopen(url, timeout=self.timeout) as response:
+            data = response.read()
+        target = Path(output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        return target
+
+
+def resolve_character(project: dict, value: Optional[str]) -> Optional[dict]:
+    if not value:
+        return None
+    needle = str(value).strip().lower()
+    for character in project.get("characters", []):
+        if character.get("id") == value or str(character.get("name", "")).lower() == needle:
+            return character
+    return None

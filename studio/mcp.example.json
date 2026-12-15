@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "aibook-studio": {
+      "command": "python",
+      "args": ["studio/mcp_server.py"],
+      "env": {
+        "AIBOOK_STUDIO_URL": "http://127.0.0.1:8787"
+      }
+    }
+  }
+}

@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""AIbook Studio MCP server (stdio, JSON-RPC 2.0).
+
+The server exposes the studio to agents: voices, projects, dialogue lines,
+voice/language/attitude, generation, background audio and final render.
+
+Add to an MCP client:
+    {
+      "mcpServers": {
+        "aibook-studio": {
+          "command": "python",
+          "args": ["studio/mcp_server.py"],
+          "env": {"AIBOOK_STUDIO_URL": "http://127.0.0.1:8787"}
+        }
+      }
+    }
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from client import StudioClient, StudioError, resolve_character
+
+client = StudioClient()
+PROTOCOL_VERSION = "2024-11-05"
+
+TOOLS = [
+    {
+        "name": "list_voices",
+        "description": "Lista las voces ZONOS3 disponibles con idioma, género y estilo.",
+        "inputSchema": {"type": "object", "properties": {"language": {"type": "string"}}},
+    },
+    {
+        "name": "list_projects",
+        "description": "Lista los proyectos de AIbook Studio.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_project",
+        "description": "Devuelve un proyecto completo: personajes, pistas y clips con tiempos.",
+        "inputSchema": {"type": "object", "properties": {"project_id": {"type": "string"}}, "required": ["project_id"]},
+    },
+    {
+        "name": "get_timeline",
+        "description": "Devuelve la línea de tiempo compacta: inicio, fin, personaje, actitud, estado y texto.",
+        "inputSchema": {"type": "object", "properties": {"project_id": {"type": "string"}}, "required": ["project_id"]},
+    },
+    {
+        "name": "create_project",
+        "description": "Crea un proyecto vacío con pistas de diálogo, ambiente, música y efectos.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string"},
+                "language": {"type": "string", "default": "es"},
+                "description": {"type": "string"},
+            },
+            "required": ["title"],
+        },
+    },
+    {
+        "name": "import_script",
+        "description": "Importa un guion JSON (personajes, lineas, fondo) y crea el proyecto con tiempos estimados.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"script": {"type": "object"}, "title": {"type": "string"}},
+            "required": ["script"],
+        },
+    },
+    {
+        "name": "add_character",
+        "description": "Añade un personaje con voz, idioma, actitud y velocidad.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "name": {"type": "string"},
+                "voice": {"type": "string"},
+                "language": {"type": "string", "default": "es"},
+                "attitude": {"type": "string", "default": "neutral"},
+                "speed": {"type": "number", "default": 1.0},
+                "color": {"type": "string"},
+                "notes": {"type": "string"},
+            },
+            "required": ["project_id", "name", "voice"],
+        },
+    },
+    {
+        "name": "update_character",
+        "description": "Cambia nombre, voz, idioma, actitud, velocidad o color de un personaje.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "character_id": {"type": "string"},
+                "name": {"type": "string"},
+                "voice": {"type": "string"},
+                "language": {"type": "string"},
+                "attitude": {"type": "string"},
+                "speed": {"type": "number"},
+                "color": {"type": "string"},
+                "notes": {"type": "string"},
+            },
+            "required": ["project_id", "character_id"],
+        },
+    },
+    {
+        "name": "add_line",
+        "description": "Añade una línea de diálogo con personaje, texto, inicio, actitud, idioma y volumen.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "text": {"type": "string"},
+                "character": {"type": "string", "description": "Nombre o ID del personaje"},
+                "start": {"type": "number", "description": "Segundo de inicio; si falta, se añade al final"},
+                "voice": {"type": "string"},
+                "language": {"type": "string"},
+                "attitude": {"type": "string", "default": "neutral"},
+                "speed": {"type": "number", "default": 1.0},
+                "volume": {"type": "number", "default": 1.0},
+                "track_id": {"type": "string", "default": "track_voice"},
+                "type": {"type": "string", "default": "dialogue"},
+            },
+            "required": ["project_id", "text"],
+        },
+    },
+    {
+        "name": "update_line",
+        "description": "Edita texto, tiempos, recorte, voz, idioma, actitud, velocidad o volumen de un clip.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "clip_id": {"type": "string"},
+                "text": {"type": "string"},
+                "start": {"type": "number"},
+                "trim_start": {"type": "number"},
+                "trim_end": {"type": "number"},
+                "voice": {"type": "string"},
+                "language": {"type": "string"},
+                "attitude": {"type": "string"},
+                "speed": {"type": "number"},
+                "volume": {"type": "number"},
+            },
+            "required": ["project_id", "clip_id"],
+        },
+    },
+    {
+        "name": "delete_line",
+        "description": "Elimina un clip de la línea de tiempo.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}, "clip_id": {"type": "string"}},
+            "required": ["project_id", "clip_id"],
+        },
+    },
+    {
+        "name": "generate_line",
+        "description": "Genera el audio de un clip con ZONOS3-Mini.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}, "clip_id": {"type": "string"}},
+            "required": ["project_id", "clip_id"],
+        },
+    },
+    {
+        "name": "generate_all",
+        "description": "Genera todos los clips pendientes del proyecto.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}, "missing_only": {"type": "boolean", "default": True}},
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "set_background",
+        "description": "Sube un WAV local como fondo (ambiente o música) en un segundo concreto.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "audio_file": {"type": "string", "description": "Ruta local al WAV"},
+                "start": {"type": "number", "default": 0},
+                "volume": {"type": "number"},
+                "name": {"type": "string"},
+                "track_id": {"type": "string"},
+            },
+            "required": ["project_id", "audio_file"],
+        },
+    },
+    {
+        "name": "render_project",
+        "description": "Mezcla el proyecto a WAV. Si se da output_path, guarda el archivo local.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}, "output_path": {"type": "string"}},
+            "required": ["project_id"],
+        },
+    },
+]
+
+
+def tool_result(value: Any, is_error: bool = False) -> dict:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2)
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def call_tool(name: str, args: dict) -> dict:
+    if name == "list_voices":
+        voices = client.voices()
+        if args.get("language"):
+            voices = [v for v in voices if v.get("language") == args["language"]]
+        return tool_result(voices)
+    if name == "list_projects":
+        return tool_result(client.projects())
+    if name == "get_project":
+        return tool_result(client.project(args["project_id"]))
+    if name == "get_timeline":
+        project = client.project(args["project_id"])
+        characters = {c["id"]: c for c in project.get("characters", [])}
+        timeline = []
+        for clip in sorted(project.get("clips", []), key=lambda c: c.get("start", 0)):
+            character = characters.get(clip.get("characterId"), {})
+            timeline.append({
+                "clip_id": clip["id"],
+                "start": clip.get("start"),
+                "end": round(clip.get("start", 0) + clip.get("duration", 0), 2),
+                "type": clip.get("type"),
+                "character": character.get("name"),
+                "voice": clip.get("voice"),
+                "language": clip.get("language"),
+                "attitude": clip.get("attitude"),
+                "status": clip.get("status"),
+                "text": clip.get("text"),
+            })
+        return tool_result({"project": project.get("title"), "id": project.get("id"), "timeline": timeline})
+    if name == "create_project":
+        return tool_result(client.create_project(args["title"], args.get("language", "es"), args.get("description", "")))
+    if name == "import_script":
+        return tool_result(client.import_script(args["script"], args.get("title")))
+    if name == "add_character":
+        fields = {key: args[key] for key in ("name", "voice", "language", "attitude", "speed", "color", "notes") if key in args}
+        return tool_result(client.add_character(args["project_id"], **fields))
+    if name == "update_character":
+        fields = {key: args[key] for key in ("name", "voice", "language", "attitude", "speed", "color", "notes") if key in args}
+        return tool_result(client.update_character(args["project_id"], args["character_id"], **fields))
+    if name == "add_line":
+        project = client.project(args["project_id"])
+        character = resolve_character(project, args.get("character"))
+        if args.get("character") and not character:
+            return tool_result(f"No existe el personaje '{args['character']}'", True)
+        fields = {
+            "text": args["text"],
+            "trackId": args.get("track_id", "track_voice"),
+            "characterId": character["id"] if character else None,
+            "start": args.get("start"),
+            "attitude": args.get("attitude", "neutral"),
+            "speed": args.get("speed", 1.0),
+            "volume": args.get("volume", 1.0),
+            "type": args.get("type", "dialogue"),
+        }
+        if args.get("voice"):
+            fields["voice"] = args["voice"]
+        if args.get("language"):
+            fields["language"] = args["language"]
+        return tool_result(client.add_clip(args["project_id"], **fields))
+    if name == "update_line":
+        fields = {key: args[key] for key in (
+            "text", "start", "voice", "language", "attitude", "speed", "volume",
+        ) if key in args}
+        if "trim_start" in args:
+            fields["trimStart"] = args["trim_start"]
+        if "trim_end" in args:
+            fields["trimEnd"] = args["trim_end"]
+        return tool_result(client.update_clip(args["project_id"], args["clip_id"], **fields))
+    if name == "delete_line":
+        client.delete_clip(args["project_id"], args["clip_id"])
+        return tool_result({"deleted": args["clip_id"]})
+    if name == "generate_line":
+        return tool_result(client.generate_clip(args["project_id"], args["clip_id"]))
+    if name == "generate_all":
+        return tool_result(client.generate_all(args["project_id"], args.get("missing_only", True)))
+    if name == "set_background":
+        project = client.project(args["project_id"])
+        track_id = args.get("track_id")
+        if not track_id:
+            track = next((t for t in project.get("tracks", []) if t.get("kind") in ("ambience", "music")), None)
+            if not track:
+                return tool_result("El proyecto no tiene pista de ambiente o música", True)
+            track_id = track["id"]
+        clip = client.upload_audio(args["project_id"], track_id, args["audio_file"], args.get("start", 0), args.get("name"))
+        if args.get("volume") is not None:
+            clip = client.update_clip(args["project_id"], clip["id"], volume=args["volume"])
+        return tool_result(clip)
+    if name == "render_project":
+        result = client.render(args["project_id"])
+        if args.get("output_path"):
+            target = client.download(result["url"], args["output_path"])
+            result["saved_to"] = str(target)
+        return tool_result(result)
+    return tool_result(f"Herramienta desconocida: {name}", True)
+
+
+def handle(message: dict) -> dict | None:
+    method = message.get("method")
+    message_id = message.get("id")
+    if message_id is None:
+        return None
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0", "id": message_id,
+            "result": {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "aibook-studio", "version": "1.0.0"},
+            },
+        }
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": message_id, "result": {}}
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": message_id, "result": {"tools": TOOLS}}
+    if method == "tools/call":
+        params = message.get("params") or {}
+        try:
+            result = call_tool(params.get("name", ""), params.get("arguments") or {})
+            return {"jsonrpc": "2.0", "id": message_id, "result": result}
+        except StudioError as exc:
+            return {"jsonrpc": "2.0", "id": message_id, "result": tool_result(str(exc), True)}
+        except Exception as exc:
+            return {"jsonrpc": "2.0", "id": message_id, "result": tool_result(f"{type(exc).__name__}: {exc}", True)}
+    return {
+        "jsonrpc": "2.0", "id": message_id,
+        "error": {"code": -32601, "message": f"Método no soportado: {method}"},
+    }
+
+
+def main() -> None:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        response = handle(message)
+        if response is not None:
+            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

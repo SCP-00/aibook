@@ -1,0 +1,455 @@
+import { Copy, Mic2, Play, Plus, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { formatTime } from '../audio'
+import type { StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
+import { ATTITUDES, LANGUAGES } from '../types'
+
+interface InspectorProps {
+  project: StudioProject
+  clip: StudioClip | null
+  character: StudioCharacter | null
+  voices: StudioVoice[]
+  generating: boolean
+  onUpdateClip: (clipId: string, fields: Partial<StudioClip>) => void
+  onUpdateCharacter: (characterId: string, fields: Partial<StudioCharacter>) => void
+  onDeleteClip: (clipId: string) => void
+  onDeleteCharacter: (characterId: string) => void
+  onGenerateClip: (clipId: string) => void
+  onPreviewClip: (clip: StudioClip) => void
+  onAddLineForCharacter: (characterId: string) => void
+  onDuplicateClip: (clip: StudioClip) => void
+  onReplaceAudio: (clipId: string, file: File) => void
+}
+
+const inputClass =
+  'w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-slate-200 outline-none focus:border-sky-400/60'
+const labelClass = 'mb-1 block text-[9px] font-medium uppercase tracking-widest text-slate-500'
+const COLORS = ['#38bdf8', '#f472b6', '#a78bfa', '#34d399', '#f59e0b', '#fb7185', '#22d3ee', '#c084fc']
+
+function VoiceSelect({ value, onChange, voices }: { value: string; onChange: (value: string) => void; voices: StudioVoice[] }) {
+  const groups = new Map<string, StudioVoice[]>()
+  for (const voice of voices) {
+    const list = groups.get(voice.language) ?? []
+    list.push(voice)
+    groups.set(voice.language, list)
+  }
+  return (
+    <select value={value} onChange={(event) => onChange(event.target.value)} className={inputClass}>
+      {[...groups.entries()].map(([language, list]) => (
+        <optgroup key={language} label={LANGUAGES.find((item) => item.id === language)?.label ?? language}>
+          {list.map((voice) => (
+            <option key={voice.name} value={voice.name}>
+              {voice.character} · {voice.gender} · {voice.styleLabel}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  )
+}
+
+export function Inspector({
+  project,
+  clip,
+  character,
+  voices,
+  generating,
+  onUpdateClip,
+  onUpdateCharacter,
+  onDeleteClip,
+  onDeleteCharacter,
+  onGenerateClip,
+  onPreviewClip,
+  onAddLineForCharacter,
+  onDuplicateClip,
+  onReplaceAudio,
+}: InspectorProps) {
+  if (clip) {
+    const owner = clip.characterId ? project.characters.find((item) => item.id === clip.characterId) : null
+    const isVoice = clip.type === 'dialogue' || clip.type === 'narration' || clip.type === 'thought'
+    return (
+      <aside className="flex w-[310px] shrink-0 flex-col border-l border-white/10 bg-[#0d1118]">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
+          <Mic2 className="h-3.5 w-3.5 text-sky-400" />
+          <span className="text-[11px] font-semibold text-slate-200">Inspector del clip</span>
+          <span className="ml-auto rounded bg-white/5 px-1.5 py-0.5 text-[9px] uppercase text-slate-500">{clip.type}</span>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <div>
+            <label className={labelClass}>Texto</label>
+            <textarea
+              value={clip.text}
+              onChange={(event) => onUpdateClip(clip.id, { text: event.target.value })}
+              rows={5}
+              className={`${inputClass} resize-y leading-relaxed`}
+              placeholder="Escribe la línea de diálogo…"
+            />
+          </div>
+
+          {isVoice ? (
+            <>
+              <div>
+                <label className={labelClass}>Personaje</label>
+                <select
+                  value={clip.characterId ?? ''}
+                  onChange={(event) => {
+                    const next = project.characters.find((item) => item.id === event.target.value)
+                    onUpdateClip(clip.id, {
+                      characterId: event.target.value || null,
+                      voice: next?.voice,
+                      language: next?.language,
+                      attitude: next?.attitude,
+                      speed: next?.speed,
+                    })
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">Sin personaje</option>
+                  {project.characters.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Voz ZONOS3</label>
+                <VoiceSelect
+                  value={clip.voice ?? owner?.voice ?? ''}
+                  onChange={(voice) => onUpdateClip(clip.id, { voice })}
+                  voices={voices}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className={labelClass}>Idioma</label>
+                  <select
+                    value={clip.language ?? 'es'}
+                    onChange={(event) => onUpdateClip(clip.id, { language: event.target.value })}
+                    className={inputClass}
+                  >
+                    {LANGUAGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Actitud</label>
+                  <select
+                    value={clip.attitude ?? 'neutral'}
+                    onChange={(event) => onUpdateClip(clip.id, { attitude: event.target.value })}
+                    className={inputClass}
+                  >
+                    {ATTITUDES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className={labelClass}>Velocidad · {clip.speed?.toFixed(2) ?? '1.00'}</label>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={1.4}
+                    step={0.01}
+                    value={clip.speed ?? 1}
+                    onChange={(event) => onUpdateClip(clip.id, { speed: Number(event.target.value) })}
+                    className="w-full accent-sky-400"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Semilla</label>
+                  <input
+                    type="number"
+                    value={clip.seed ?? 42}
+                    onChange={(event) => onUpdateClip(clip.id, { seed: Number(event.target.value) })}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          <div className="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+            <p className="mb-2 text-[9px] uppercase tracking-widest text-slate-500">Tiempo y recorte</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={labelClass}>Inicio (s)</label>
+                <input
+                  type="number"
+                  step={0.01}
+                  min={0}
+                  value={clip.start}
+                  onChange={(event) => onUpdateClip(clip.id, { start: Math.max(0, Number(event.target.value)) })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Duración</label>
+                <div className={`${inputClass} font-mono text-slate-400`}>{clip.duration.toFixed(2)} s</div>
+              </div>
+              <div>
+                <label className={labelClass}>Recorte inicio</label>
+                <input
+                  type="number"
+                  step={0.01}
+                  min={0}
+                  value={clip.trimStart}
+                  onChange={(event) => onUpdateClip(clip.id, { trimStart: Math.max(0, Number(event.target.value)) })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Recorte final</label>
+                <input
+                  type="number"
+                  step={0.01}
+                  min={0}
+                  value={clip.trimEnd}
+                  onChange={(event) => onUpdateClip(clip.id, { trimEnd: Math.max(0, Number(event.target.value)) })}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <p className="mt-1.5 font-mono text-[9px] text-slate-600">
+              fuente {clip.sourceDuration.toFixed(2)} s · {formatTime(clip.start)} → {formatTime(clip.start + clip.duration)}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className={labelClass}>Volumen · {Math.round(clip.volume * 100)}%</label>
+              <input
+                type="range"
+                min={0}
+                max={1.5}
+                step={0.01}
+                value={clip.volume}
+                onChange={(event) => onUpdateClip(clip.id, { volume: Number(event.target.value) })}
+                className="w-full accent-sky-400"
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Fundido (s)</label>
+              <div className="flex gap-1">
+                <input
+                  type="number"
+                  step={0.05}
+                  min={0}
+                  value={clip.fadeIn}
+                  onChange={(event) => onUpdateClip(clip.id, { fadeIn: Math.max(0, Number(event.target.value)) })}
+                  className={inputClass}
+                  title="Fundido de entrada"
+                />
+                <input
+                  type="number"
+                  step={0.05}
+                  min={0}
+                  value={clip.fadeOut}
+                  onChange={(event) => onUpdateClip(clip.id, { fadeOut: Math.max(0, Number(event.target.value)) })}
+                  className={inputClass}
+                  title="Fundido de salida"
+                />
+              </div>
+            </div>
+          </div>
+
+          {clip.error ? (
+            <p className="rounded-md border border-rose-500/30 bg-rose-500/10 p-2 text-[10px] text-rose-300">{clip.error}</p>
+          ) : null}
+          {clip.audio ? (
+            <div className="flex items-center gap-2 rounded-md border border-white/5 bg-white/[0.02] px-2 py-1.5">
+              <span className="truncate font-mono text-[9px] text-slate-500">{clip.audio}</span>
+              <label className="ml-auto flex cursor-pointer items-center gap-1 text-[9px] text-slate-400 hover:text-slate-200">
+                <Upload className="h-3 w-3" /> Reemplazar
+                <input
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (file) onReplaceAudio(clip.id, file)
+                    event.currentTarget.value = ''
+                  }}
+                />
+              </label>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={generating || !clip.text.trim()}
+              onClick={() => onGenerateClip(clip.id)}
+              className="flex items-center justify-center gap-1.5 rounded-md bg-sky-500 px-2 py-1.5 text-[11px] font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {generating ? 'Generando…' : clip.audio ? 'Regenerar' : 'Generar audio'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onPreviewClip(clip)}
+              className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[11px] text-slate-300 hover:bg-white/5"
+            >
+              <Play className="h-3.5 w-3.5" /> Escuchar
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onDuplicateClip(clip)}
+              className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-400 hover:bg-white/5"
+            >
+              <Copy className="h-3 w-3" /> Duplicar
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteClip(clip.id)}
+              className="flex items-center justify-center gap-1.5 rounded-md border border-rose-500/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-500/10"
+            >
+              <Trash2 className="h-3 w-3" /> Eliminar
+            </button>
+          </div>
+        </div>
+      </aside>
+    )
+  }
+
+  if (character) {
+    return (
+      <aside className="flex w-[310px] shrink-0 flex-col border-l border-white/10 bg-[#0d1118]">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
+          <UserRound className="h-3.5 w-3.5 text-sky-400" />
+          <span className="text-[11px] font-semibold text-slate-200">Personaje</span>
+          <span className="ml-auto h-2 w-2 rounded-full" style={{ backgroundColor: character.color }} />
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <div>
+            <label className={labelClass}>Nombre</label>
+            <input
+              value={character.name}
+              onChange={(event) => onUpdateCharacter(character.id, { name: event.target.value })}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Voz ZONOS3</label>
+            <VoiceSelect
+              value={character.voice}
+              onChange={(voice) => onUpdateCharacter(character.id, { voice })}
+              voices={voices}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className={labelClass}>Idioma</label>
+              <select
+                value={character.language}
+                onChange={(event) => onUpdateCharacter(character.id, { language: event.target.value })}
+                className={inputClass}
+              >
+                {LANGUAGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Actitud</label>
+              <select
+                value={character.attitude}
+                onChange={(event) => onUpdateCharacter(character.id, { attitude: event.target.value })}
+                className={inputClass}
+              >
+                {ATTITUDES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className={labelClass}>Velocidad · {character.speed.toFixed(2)}</label>
+            <input
+              type="range"
+              min={0.6}
+              max={1.4}
+              step={0.01}
+              value={character.speed}
+              onChange={(event) => onUpdateCharacter(character.id, { speed: Number(event.target.value) })}
+              className="w-full accent-sky-400"
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Color</label>
+            <div className="flex flex-wrap gap-1.5">
+              {COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => onUpdateCharacter(character.id, { color })}
+                  className={`h-6 w-6 rounded-full border-2 ${character.color === color ? 'border-white' : 'border-transparent'}`}
+                  style={{ backgroundColor: color }}
+                  title={color}
+                />
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className={labelClass}>Notas de voz</label>
+            <textarea
+              value={character.notes ?? ''}
+              onChange={(event) => onUpdateCharacter(character.id, { notes: event.target.value })}
+              rows={3}
+              className={`${inputClass} resize-y`}
+              placeholder="Edad, acento, carácter…"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => onAddLineForCharacter(character.id)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md bg-sky-500 px-2 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-400"
+          >
+            <Plus className="h-3.5 w-3.5" /> Añadir línea
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteCharacter(character.id)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-rose-500/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-500/10"
+          >
+            <Trash2 className="h-3 w-3" /> Eliminar personaje
+          </button>
+        </div>
+      </aside>
+    )
+  }
+
+  const total = project.clips.reduce((max, item) => Math.max(max, item.start + item.duration), 0)
+  const ready = project.clips.filter((item) => item.status === 'ready').length
+  return (
+    <aside className="flex w-[310px] shrink-0 flex-col border-l border-white/10 bg-[#0d1118]">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
+        <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+        <span className="text-[11px] font-semibold text-slate-200">Proyecto</span>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            ['Líneas', project.clips.length],
+            ['Personajes', project.characters.length],
+            ['Con audio', ready],
+            ['Duración', `${total.toFixed(0)} s`],
+          ].map(([label, value]) => (
+            <div key={String(label)} className="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+              <p className="text-[9px] uppercase tracking-widest text-slate-500">{label}</p>
+              <p className="mt-0.5 text-lg font-semibold text-slate-100">{value}</p>
+            </div>
+          ))}
+        </div>
+        <div className="rounded-lg border border-white/5 bg-white/[0.02] p-2 text-[10px] leading-relaxed text-slate-400">
+          <p className="mb-1 font-semibold text-slate-200">Cómo funciona</p>
+          <p>1. Selecciona una línea en el guion o en la línea de tiempo.</p>
+          <p>2. Elige personaje, voz, idioma y actitud.</p>
+          <p>3. Genera el audio con ZONOS3.</p>
+          <p>4. Arrastra el clip y recorta los bordes.</p>
+          <p>5. Renderiza la mezcla final a WAV.</p>
+        </div>
+        <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 p-2 text-[10px] leading-relaxed text-slate-400">
+          <p className="mb-1 font-semibold text-sky-300">Canal para agentes</p>
+          <p>CLI: <code className="text-slate-300">python studio/cli.py --help</code></p>
+          <p>MCP: <code className="text-slate-300">python studio/cli.py mcp</code></p>
+          <p className="mt-1 text-slate-500">El agente puede listar voces, crear líneas, generar y renderizar.</p>
+        </div>
+      </div>
+    </aside>
+  )
+}

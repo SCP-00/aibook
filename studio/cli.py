@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""AIbook Studio CLI.
+
+Examples:
+    python studio/cli.py serve
+    python studio/cli.py demo
+    python studio/cli.py lines demo-fiesta-tech
+    python studio/cli.py add-line demo-fiesta-tech --character Mateo --text "Hola, bro" --attitude alegre
+    python studio/cli.py generate demo-fiesta-tech --all
+    python studio/cli.py render demo-fiesta-tech -o salida.wav
+    python studio/cli.py mcp
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from client import StudioClient, StudioError, resolve_character
+
+client = StudioClient()
+
+
+def emit(value, as_json: bool = False) -> None:
+    if as_json:
+        print(json.dumps(value, ensure_ascii=False, indent=2))
+        return
+    if isinstance(value, list):
+        if not value:
+            print("(vacío)")
+            return
+        for item in value:
+            print(item)
+    elif isinstance(value, dict):
+        print(json.dumps(value, ensure_ascii=False, indent=2))
+    else:
+        print(value)
+
+
+def fmt_time(seconds: float) -> str:
+    seconds = max(0.0, float(seconds or 0))
+    minutes, rest = divmod(seconds, 60)
+    return f"{int(minutes):02d}:{rest:05.2f}"
+
+
+def print_lines(project: dict) -> None:
+    clips = sorted(project.get("clips", []), key=lambda c: c.get("start", 0))
+    characters = {c["id"]: c for c in project.get("characters", [])}
+    print(f"{project.get('title')}  ({project.get('id')})")
+    print(f"{'#':>3}  {'inicio':>8}  {'fin':>8}  {'estado':<10}  {'personaje':<14}  texto")
+    for index, clip in enumerate(clips, 1):
+        character = characters.get(clip.get("characterId"), {})
+        name = character.get("name") or clip.get("voice") or "—"
+        text = str(clip.get("text") or "").replace("\n", " ")
+        print(f"{index:>3}  {fmt_time(clip.get('start')):>8}  "
+              f"{fmt_time(clip.get('start', 0) + clip.get('duration', 0)):>8}  "
+              f"{str(clip.get('status')):<10}  {name[:14]:<14}  {text[:70]}")
+
+
+def cmd_serve(args) -> None:
+    import uvicorn
+    from server import app
+    uvicorn.run(app, host=args.host, port=args.port)
+
+
+def cmd_mcp(args) -> None:
+    import mcp_server
+    mcp_server.main()
+
+
+def cmd_health(args) -> None:
+    emit(client.health(), args.json)
+
+
+def cmd_voices(args) -> None:
+    voices = client.voices()
+    if args.language:
+        voices = [v for v in voices if v.get("language") == args.language]
+    if args.json:
+        emit(voices, True)
+        return
+    for voice in voices:
+        print(f"{voice['name']:<34} {voice['languageLabel']:<10} {voice['gender']:<10} {voice['styleLabel']}")
+
+
+def cmd_projects(args) -> None:
+    projects = client.projects()
+    if args.json:
+        emit(projects, True)
+        return
+    for project in projects:
+        print(f"{project['id']:<34} {project['title'][:40]:<40} "
+              f"{project['clipCount']:>3} clips  {fmt_time(project['duration'])}")
+
+
+def cmd_new(args) -> None:
+    emit(client.create_project(args.title, args.language, args.description or ""), args.json)
+
+
+def cmd_demo(args) -> None:
+    emit(client.demo(), args.json)
+
+
+def cmd_show(args) -> None:
+    project = client.project(args.project)
+    if args.json:
+        emit(project, True)
+    else:
+        print_lines(project)
+        print("\nPersonajes:")
+        for character in project.get("characters", []):
+            print(f"  {character['id']:<18} {character['name']:<16} {character.get('voice')}  "
+                  f"lang={character.get('language')} actitud={character.get('attitude')}")
+
+
+def cmd_import(args) -> None:
+    script = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    emit(client.import_script(script, args.title), args.json)
+
+
+def cmd_characters(args) -> None:
+    project = client.project(args.project)
+    characters = project.get("characters", [])
+    if args.json:
+        emit(characters, True)
+        return
+    for character in characters:
+        print(f"{character['id']:<18} {character['name']:<16} {character.get('voice')}  "
+              f"lang={character.get('language')} actitud={character.get('attitude')} speed={character.get('speed')}")
+
+
+def cmd_add_character(args) -> None:
+    fields = {
+        "name": args.name,
+        "voice": args.voice,
+        "language": args.language,
+        "attitude": args.attitude,
+        "speed": args.speed,
+    }
+    if args.color:
+        fields["color"] = args.color
+    if args.notes:
+        fields["notes"] = args.notes
+    emit(client.add_character(args.project, **fields), args.json)
+
+
+def cmd_update_character(args) -> None:
+    fields = {key: value for key, value in {
+        "name": args.name, "voice": args.voice, "language": args.language,
+        "attitude": args.attitude, "speed": args.speed, "color": args.color, "notes": args.notes,
+    }.items() if value is not None}
+    emit(client.update_character(args.project, args.character, **fields), args.json)
+
+
+def cmd_delete_character(args) -> None:
+    client.delete_character(args.project, args.character)
+    print("Personaje eliminado")
+
+
+def cmd_add_line(args) -> None:
+    project = client.project(args.project)
+    character = resolve_character(project, args.character)
+    if args.character and not character:
+        raise StudioError(f"No existe el personaje '{args.character}'")
+    fields = {
+        "text": args.text,
+        "trackId": args.track,
+        "characterId": character["id"] if character else None,
+        "start": args.start,
+        "attitude": args.attitude,
+        "speed": args.speed,
+        "volume": args.volume,
+        "type": args.type,
+    }
+    if args.voice:
+        fields["voice"] = args.voice
+    if args.language:
+        fields["language"] = args.language
+    emit(client.add_clip(args.project, **fields), args.json)
+
+
+def cmd_update_line(args) -> None:
+    fields = {key: value for key, value in {
+        "text": args.text, "start": args.start, "voice": args.voice, "language": args.language,
+        "attitude": args.attitude, "speed": args.speed, "volume": args.volume,
+        "trimStart": args.trim_start, "trimEnd": args.trim_end,
+    }.items() if value is not None}
+    emit(client.update_clip(args.project, args.clip, **fields), args.json)
+
+
+def cmd_delete_line(args) -> None:
+    client.delete_clip(args.project, args.clip)
+    print("Clip eliminado")
+
+
+def cmd_generate(args) -> None:
+    if args.clip:
+        results = [client.generate_clip(args.project, clip_id) for clip_id in args.clip]
+        emit(results, args.json)
+        return
+    result = client.generate_all(args.project, missing_only=not args.all)
+    if args.json:
+        emit(result, True)
+    else:
+        print(f"Generados: {result['generated']}  Errores: {len(result['errors'])}")
+        for error in result["errors"]:
+            print(f"  {error['clipId']}: {error['error']}")
+
+
+def cmd_render(args) -> None:
+    result = client.render(args.project)
+    if args.output:
+        target = client.download(result["url"], args.output)
+        print(f"WAV -> {target}  ({result['duration']} s)")
+    else:
+        emit(result, args.json)
+
+
+def cmd_export(args) -> None:
+    project = client.project(args.project)
+    if args.output:
+        Path(args.output).write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"JSON -> {args.output}")
+    else:
+        emit(project, True)
+
+
+def cmd_upload(args) -> None:
+    emit(client.upload_audio(args.project, args.track, args.file, args.start, args.name), args.json)
+
+
+def cmd_background(args) -> None:
+    project = client.project(args.project)
+    track = next((t for t in project.get("tracks", []) if t.get("kind") in ("ambience", "music")), None)
+    if not track:
+        raise StudioError("El proyecto no tiene pista de ambiente o música")
+    clip = client.upload_audio(args.project, track["id"], args.file, args.start, args.name)
+    if args.volume is not None:
+        clip = client.update_clip(args.project, clip["id"], volume=args.volume)
+    emit(clip, args.json)
+
+
+def cmd_mcp_config(args) -> None:
+    root = Path(__file__).resolve().parent
+    config = {
+        "mcpServers": {
+            "aibook-studio": {
+                "command": sys.executable,
+                "args": [str(root / "mcp_server.py")],
+                "env": {"AIBOOK_STUDIO_URL": client.base_url},
+            }
+        }
+    }
+    print(json.dumps(config, ensure_ascii=False, indent=2))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", help="Salida JSON para agentes")
+
+    parser = argparse.ArgumentParser(description="AIbook Studio CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    serve = sub.add_parser("serve", help="Arranca la API del estudio")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8787)
+    serve.set_defaults(func=cmd_serve)
+
+    mcp = sub.add_parser("mcp", help="Arranca el servidor MCP por stdio")
+    mcp.set_defaults(func=cmd_mcp)
+
+    health = sub.add_parser("health", parents=[common], help="Estado de la API y ZONOS")
+    health.set_defaults(func=cmd_health)
+
+    voices = sub.add_parser("voices", parents=[common], help="Lista las voces ZONOS")
+    voices.add_argument("--language")
+    voices.set_defaults(func=cmd_voices)
+
+    projects = sub.add_parser("projects", parents=[common], help="Lista proyectos")
+    projects.set_defaults(func=cmd_projects)
+
+    new = sub.add_parser("new", parents=[common], help="Crea un proyecto")
+    new.add_argument("title")
+    new.add_argument("--language", default="es")
+    new.add_argument("--description")
+    new.set_defaults(func=cmd_new)
+
+    demo = sub.add_parser("demo", parents=[common], help="Carga el proyecto demo")
+    demo.set_defaults(func=cmd_demo)
+
+    show = sub.add_parser("show", parents=[common], help="Muestra el proyecto y sus líneas")
+    show.add_argument("project")
+    show.set_defaults(func=cmd_show)
+
+    imp = sub.add_parser("import", parents=[common], help="Importa un guion JSON estilo Wattpad")
+    imp.add_argument("file")
+    imp.add_argument("--title")
+    imp.set_defaults(func=cmd_import)
+
+    characters = sub.add_parser("characters", parents=[common], help="Lista personajes")
+    characters.add_argument("project")
+    characters.set_defaults(func=cmd_characters)
+
+    add_char = sub.add_parser("add-character", parents=[common], help="Añade un personaje")
+    add_char.add_argument("project")
+    add_char.add_argument("--name", required=True)
+    add_char.add_argument("--voice", required=True)
+    add_char.add_argument("--language", default="es")
+    add_char.add_argument("--attitude", default="neutral")
+    add_char.add_argument("--speed", type=float, default=1.0)
+    add_char.add_argument("--color")
+    add_char.add_argument("--notes")
+    add_char.set_defaults(func=cmd_add_character)
+
+    upd_char = sub.add_parser("update-character", parents=[common], help="Edita un personaje")
+    upd_char.add_argument("project")
+    upd_char.add_argument("character")
+    upd_char.add_argument("--name")
+    upd_char.add_argument("--voice")
+    upd_char.add_argument("--language")
+    upd_char.add_argument("--attitude")
+    upd_char.add_argument("--speed", type=float)
+    upd_char.add_argument("--color")
+    upd_char.add_argument("--notes")
+    upd_char.set_defaults(func=cmd_update_character)
+
+    del_char = sub.add_parser("delete-character", parents=[common], help="Elimina un personaje")
+    del_char.add_argument("project")
+    del_char.add_argument("character")
+    del_char.set_defaults(func=cmd_delete_character)
+
+    add_line = sub.add_parser("add-line", parents=[common], help="Añade una línea de diálogo")
+    add_line.add_argument("project")
+    add_line.add_argument("--character")
+    add_line.add_argument("--text", required=True)
+    add_line.add_argument("--start", type=float)
+    add_line.add_argument("--voice")
+    add_line.add_argument("--language")
+    add_line.add_argument("--attitude", default="neutral")
+    add_line.add_argument("--speed", type=float, default=1.0)
+    add_line.add_argument("--volume", type=float, default=1.0)
+    add_line.add_argument("--track", default="track_voice")
+    add_line.add_argument("--type", default="dialogue")
+    add_line.set_defaults(func=cmd_add_line)
+
+    upd_line = sub.add_parser("update-line", parents=[common], help="Edita un clip")
+    upd_line.add_argument("project")
+    upd_line.add_argument("clip")
+    upd_line.add_argument("--text")
+    upd_line.add_argument("--start", type=float)
+    upd_line.add_argument("--voice")
+    upd_line.add_argument("--language")
+    upd_line.add_argument("--attitude")
+    upd_line.add_argument("--speed", type=float)
+    upd_line.add_argument("--volume", type=float)
+    upd_line.add_argument("--trim-start", type=float)
+    upd_line.add_argument("--trim-end", type=float)
+    upd_line.set_defaults(func=cmd_update_line)
+
+    del_line = sub.add_parser("delete-line", parents=[common], help="Elimina un clip")
+    del_line.add_argument("project")
+    del_line.add_argument("clip")
+    del_line.set_defaults(func=cmd_delete_line)
+
+    generate = sub.add_parser("generate", parents=[common], help="Genera audio con ZONOS")
+    generate.add_argument("project")
+    generate.add_argument("--clip", action="append", help="ID de clip (repetible)")
+    generate.add_argument("--all", action="store_true", help="Regenera también los clips listos")
+    generate.set_defaults(func=cmd_generate)
+
+    render = sub.add_parser("render", parents=[common], help="Mezcla el proyecto a WAV")
+    render.add_argument("project")
+    render.add_argument("-o", "--output")
+    render.set_defaults(func=cmd_render)
+
+    export = sub.add_parser("export", parents=[common], help="Exporta el proyecto a JSON")
+    export.add_argument("project")
+    export.add_argument("-o", "--output")
+    export.set_defaults(func=cmd_export)
+
+    upload = sub.add_parser("upload", parents=[common], help="Sube un WAV a una pista")
+    upload.add_argument("project")
+    upload.add_argument("--track", required=True)
+    upload.add_argument("--file", required=True)
+    upload.add_argument("--start", type=float, default=0.0)
+    upload.add_argument("--name")
+    upload.set_defaults(func=cmd_upload)
+
+    background = sub.add_parser("set-background", parents=[common], help="Añade música o ambiente")
+    background.add_argument("project")
+    background.add_argument("--file", required=True)
+    background.add_argument("--start", type=float, default=0.0)
+    background.add_argument("--volume", type=float)
+    background.add_argument("--name")
+    background.set_defaults(func=cmd_background)
+
+    mcp_config = sub.add_parser("mcp-config", help="Imprime la configuración MCP")
+    mcp_config.set_defaults(func=cmd_mcp_config)
+
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        args.func(args)
+    except StudioError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,101 @@
+# AIbook Studio
+
+Editor de audio por texto, tipo programa de edición de vídeo: pistas, línea de tiempo, formas de onda, recortes, fundidos y mezcla final. Usa ZONOS3-Mini (`http://127.0.0.1:9931`) como motor de voz.
+
+Incluye un proyecto demo con 34 clips reales ("Fiesta Tech en Tokio") cargado en el primer arranque.
+
+## Arranque
+
+```bash
+cd aibook
+
+# 1) Dependencias del estudio (Python + numpy; no necesita torch)
+python -m venv .venv-studio
+.venv-studio/Scripts/python.exe -m pip install -r studio/requirements.txt
+
+# 2) Servidor ZONOS3-Mini (en otra terminal)
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\andyh\Documents\Projects\TTS\scripts\start-zonos.ps1"
+
+# 3) API del estudio (:8787)
+.venv-studio/Scripts/python.exe studio/cli.py serve
+
+# 4) Frontend (:5173)
+cd qwen3-tts-frontend
+npm install
+npm run dev
+```
+
+Abre `http://127.0.0.1:5173/studio`.
+
+La API guarda proyectos en `studio/data/projects`, audios en `studio/data/audio` y mezclas en `studio/data/exports`.
+
+## Interfaz
+
+- **Transporte**: reproducir, pausa, detener y clic en la regla para mover el cursor.
+- **Pistas**: Diálogo, Fondo/Ambiente, Música y Efectos. Volumen y silencio por pista.
+- **Clips**: arrastrar para mover, tirar de los bordes para recortar, forma de onda real, estado (listo, pendiente, desactualizado, error).
+- **Inspector**: texto, personaje, voz ZONOS3, idioma, actitud, velocidad, semilla, inicio, recortes, volumen, fundidos.
+- **Guion**: lista de líneas con tiempos y estado.
+- **Personajes**: reparto con voz, idioma, actitud, velocidad y color.
+- **Banco de voces**: las 27 voces ZONOS con idioma, género y estilo.
+- **Importar**: guion JSON estilo Wattpad (`titulo`, `personajes`, `lineas`, `fondo`).
+- **Generar pendientes**: pide a ZONOS3 todas las líneas sin audio.
+- **Renderizar WAV**: mezcla todas las pistas con recortes, volumen y fundidos.
+
+## Actitud e idioma
+
+ZONOS3-Mini no tiene un campo de estilo. La actitud se guarda como etiqueta del clip y se aplica con velocidad y volumen sugeridos (por ejemplo, `pensamiento` = velocidad 0.9 y volumen 0.72; `susurro` = volumen 0.65). El idioma cambia la pronunciación (`es`, `en`, `ja`, `zh`, `fr`, `de`, `pt`, `ko`, `it`, `hi`, `te`).
+
+## CLI para agentes
+
+```bash
+PY=.venv-studio/Scripts/python.exe
+
+$PY studio/cli.py health
+$PY studio/cli.py voices --language es
+$PY studio/cli.py demo
+$PY studio/cli.py projects
+$PY studio/cli.py show demo-fiesta-tech
+$PY studio/cli.py add-line demo-fiesta-tech --character Mateo --text "Hola, bro" --attitude alegre
+$PY studio/cli.py update-line demo-fiesta-tech <clip_id> --start 3.5 --volume 0.8
+$PY studio/cli.py generate demo-fiesta-tech --clip <clip_id>
+$PY studio/cli.py render demo-fiesta-tech -o mezcla.wav
+$PY studio/cli.py set-background demo-fiesta-tech --file fondo.wav --start 0 --volume 0.2
+```
+
+Añade `--json` a cualquier comando para salida JSON.
+
+## MCP
+
+`studio/mcp_server.py` habla MCP por stdio (JSON-RPC 2.0) y usa la API del estudio.
+
+Configuración para un cliente MCP (`.mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "aibook-studio": {
+      "command": "C:/ruta/a/aibook/.venv-studio/Scripts/python.exe",
+      "args": ["C:/ruta/a/aibook/studio/mcp_server.py"],
+      "env": { "AIBOOK_STUDIO_URL": "http://127.0.0.1:8787" }
+    }
+  }
+}
+```
+
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `generate_line`, `generate_all`, `set_background`, `render_project`.
+
+Imprime una configuración lista con:
+
+```bash
+.venv-studio/Scripts/python.exe studio/cli.py mcp-config
+```
+
+## Estructura
+
+- `server.py`: API FastAPI (proyectos, clips, ZONOS, subida WAV, mezcla).
+- `client.py`: cliente HTTP compartido.
+- `cli.py`: interfaz de línea de comandos.
+- `mcp_server.py`: servidor MCP por stdio.
+- `build_demo.py`: regenera el proyecto demo desde los segmentos reales.
+- `seed/`: proyecto demo y audio incluido.

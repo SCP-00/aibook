@@ -2,6 +2,9 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.venv-studio/
+studio/data/
+__pycache__/
 node_modules/
 dist/
 *.log

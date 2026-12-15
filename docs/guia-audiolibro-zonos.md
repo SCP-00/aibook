@@ -165,4 +165,4 @@ Reglas de escritura:
 - **ZONOS3 real**: servidor `llama serve` b12562 con `ZONOS3-Mini-Q8_0.gguf` + `mmproj-ZONOS3-Mini-F32.gguf` en Vulkan (RTX 3050), `/health` → `{"status":"ok"}`.
 - **Pruebas de voz reales**: 6 WAV generados a 44.1 kHz (Spanglish en inglés, en español, y japonés con `lang=ja`). Transcripción con Whisper: japonés exacto (`みなさん、テックナイト東京へようこそ…`) y Spanglish reconocible.
 - **Audiolibro de prueba**: `salida/audiolibro.wav` generado con 31 líneas y 3 fondos japoneses; ver `salida/guion_tiempos.md` para duración y tiempos reales.
-- **No probado aquí**: la interfaz web de Qwen3 TTS Audiobook Studio (requiere instalar su venv completo con FastAPI/torch/EbookLib y configurar el LLM). El backend ZONOS sí se probó aislado con `tests_zonos_smoke.py`.
+- **AIbook Studio (nuevo)**: probado en real con ZONOS3 y el demo de 34 clips: carga, reproducción, generación de una línea nueva (6.0 s), render de mezcla, CLI y MCP. Ver `studio/README.md`. La UI antigua de audiobook (FastAPI con torch/EbookLib y LLM) sigue sin probar en este entorno.
