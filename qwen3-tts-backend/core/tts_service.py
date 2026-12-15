@@ -428,9 +428,126 @@ class AliyunTTSBackend(TTSBackend):
         return local_speaker
 
 
+class ZonosTTSBackend(TTSBackend):
+    """Backend ZONOS3-Mini (HTTP local, endpoint /tts de llama.cpp serve).
+
+    No carga modelos en esta máquina: solo habla con el servidor ZONOS3.
+    Voces por idioma y género (las 27 voces se listan en /props del servidor).
+    """
+
+    VOICES = {
+        "es": {"female": "Ximena_es_F_1", "male": "Rodrigo_es_M_1"},
+        "en": {"female": "Iris_en_F_1", "male": "Ethan_en_M_1"},
+        "ja": {"female": "Nanami_ja_F_1", "male": "Haruto_ja_M_1"},
+        "zh": {"female": "Xiaobei_zh_F_1", "male": "Haoran_zh_M_1"},
+        "fr": {"female": "Margot_fr_F_1", "male": "Gaspard_fr_M_1"},
+        "de": {"female": "Lena_de_F_1", "male": "Wolfgang_de_M_1"},
+        "pt": {"female": "Lucia_pt_F_1", "male": "Thiago_pt_M_1"},
+        "ko": {"female": "Jiyeon_ko_F_1", "male": "Minjun_ko_M_1"},
+    }
+    MALE_HINTS = ("male", "man", "hombre", "masculin", "deep", "bass", "bariton", "niño", "chico", "father", "old")
+    FEMALE_HINTS = ("female", "woman", "mujer", "femenin", "warm", "suave", "niña", "chica", "mother", "young")
+    SAMPLE_RATE = 44100
+
+    def __init__(self, base_url: str = None, timeout: int = None):
+        if base_url is None:
+            from core.config import settings
+            base_url = settings.ZONOS_URL
+            timeout = timeout or settings.ZONOS_TIMEOUT_SECONDS
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout or 120
+
+    @staticmethod
+    def _lang(language: str) -> str:
+        code = str(language or "es").lower().split("-")[0].split("_")[0]
+        return code if code in ZonosTTSBackend.VOICES else "en"
+
+    @classmethod
+    def _gender(cls, hint: str) -> str:
+        text = str(hint or "").lower()
+        if any(k in text for k in cls.MALE_HINTS):
+            return "male"
+        if any(k in text for k in cls.FEMALE_HINTS):
+            return "female"
+        return "female"
+
+    @classmethod
+    def resolve_voice(cls, language: str, speaker: str = "") -> str:
+        """Nombre de voz ZONOS para un hablante o descripción.
+
+        Si speaker ya es un nombre de voz ZONOS (contiene '_') se respeta.
+        Si no, se elige por idioma y género inferido de las palabras clave.
+        """
+        speaker = str(speaker or "").strip()
+        if speaker and "_" in speaker:
+            return speaker
+        lang = cls._lang(language)
+        return cls.VOICES[lang][cls._gender(speaker)]
+
+    async def _post_tts(self, payload: dict) -> Tuple[bytes, int]:
+        import httpx
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(f"{self.base_url}/tts", json=payload, timeout=self.timeout)
+            resp.raise_for_status()
+            audio = resp.content
+        if len(audio) < 100:
+            raise RuntimeError("ZONOS3 devolvió audio vacío")
+        return audio, self.SAMPLE_RATE
+
+    async def generate_custom_voice(self, params: dict) -> Tuple[bytes, int]:
+        payload = {
+            "input": params["text"],
+            "lang": self._lang(params.get("language")),
+            "voice": self.resolve_voice(params.get("language"), params.get("speaker")),
+            "seed": int(params.get("seed", 42)),
+            "speed": float(params.get("speed", 1.0)),
+        }
+        return await self._post_tts(payload)
+
+    async def generate_voice_design(self, params: dict) -> Tuple[bytes, int]:
+        # ZONOS3 elige voces predefinidas; la descripción (instruct) decide
+        # género/estilo y el idioma decide el preset. Determinista por seed.
+        payload = {
+            "input": params["text"],
+            "lang": self._lang(params.get("language")),
+            "voice": self.resolve_voice(params.get("language"), params.get("instruct")),
+            "seed": int(params.get("seed", 42)),
+            "speed": float(params.get("speed", 1.0)),
+        }
+        return await self._post_tts(payload)
+
+    async def generate_voice_clone(self, params: dict, ref_audio_bytes: bytes = None, x_vector=None) -> Tuple[bytes, int]:
+        import base64
+        if ref_audio_bytes is None:
+            raise ValueError("ZONOS3 necesita audio de referencia")
+        payload = {
+            "input": params["text"],
+            "lang": self._lang(params.get("language")),
+            "seed": int(params.get("seed", 42)),
+            "speed": float(params.get("speed", 1.0)),
+            "speaker_ref_b64": base64.b64encode(ref_audio_bytes).decode("ascii"),
+        }
+        if params.get("ref_text"):
+            payload["speaker_ref_text"] = params["ref_text"]
+        return await self._post_tts(payload)
+
+    async def health_check(self) -> dict:
+        try:
+            import httpx
+            async with httpx.AsyncClient() as client:
+                resp = await client.get(f"{self.base_url}/health", timeout=3)
+            if resp.status_code == 200:
+                return {"available": True, "url": self.base_url}
+            return {"available": False, "status": resp.status_code}
+        except Exception as e:
+            logger.warning(f"ZONOS health check failed: {e}")
+            return {"available": False}
+
+
 class TTSServiceFactory:
     _local_backend: Optional[LocalTTSBackend] = None
     _aliyun_backend: Optional[AliyunTTSBackend] = None
+    _zonos_backend: Optional[ZonosTTSBackend] = None
     _user_aliyun_backends: dict[str, AliyunTTSBackend] = {}
 
     @classmethod
@@ -445,6 +562,11 @@ class TTSServiceFactory:
                 cls._local_backend = LocalTTSBackend()
                 await cls._local_backend.initialize()
             return cls._local_backend
+
+        elif backend_type == "zonos":
+            if cls._zonos_backend is None:
+                cls._zonos_backend = ZonosTTSBackend()
+            return cls._zonos_backend
 
         elif backend_type == "aliyun":
             if not user_api_key:

@@ -23,8 +23,8 @@ This is a maintained fork of [bdim404/Qwen3-TTS-WebUI](https://github.com/bdim40
 ## 🚀 Quick start
 
 ```bash
-git clone https://github.com/SCP-00/qwen3-tts-audiobook-studio.git
-cd qwen3-tts-audiobook-studio
+git clone https://github.com/SCP-00/qwen3-tts-webui-audiobook.git
+cd qwen3-tts-webui-audiobook
 
 # Backend
 pip install -r qwen3-tts-backend/requirements.txt
@@ -37,6 +37,23 @@ cd qwen3-tts-frontend && npm install && npm run dev
 **Models:** [Qwen3-TTS-12Hz](https://huggingface.co/Qwen) family — Base (voice clone), CustomVoice (preset speakers), VoiceDesign (voice from description). ~3.5GB each, loaded one at a time.
 
 Docker setup available in [`docker/`](docker/). Full upstream docs in [`docs/`](docs/).
+
+## 🔁 Backend ZONOS3-Mini (opcional, más ligero)
+
+Para GPUs de 6 GB o para reutilizar el servidor ZONOS3 local ya instalado (`/tts` en `127.0.0.1:9931`), el backend incluye `ZonosTTSBackend`:
+
+```bash
+# desde qwen3-tts-backend/
+DEFAULT_BACKEND=zonos ZONOS_URL=http://127.0.0.1:9931 uvicorn main:app --port 8000
+python tests_zonos_smoke.py   # requiere httpx; usa un servidor falso, sin GPU
+```
+
+- Voces por idioma y género (`Ximena_es_F_1`, `Rodrigo_es_M_1`, `Ethan_en_M_1`…).
+- `voice-design` elige el preset por palabras clave de la descripción (`instruct`) y el idioma.
+- `voice-clone` envía el audio de referencia en base64 (`speaker_ref_b64`).
+- El servidor ZONOS3 debe estar arrancado aparte; este backend no carga sus pesos.
+
+Verificado sin GPU: `tests_zonos_smoke.py` (3 peticiones contra servidor falso) → `ZONOS SMOKE OK`.
 
 ## 📜 License & credits
 

@@ -47,6 +47,12 @@ class Settings(BaseSettings):
 
     DEFAULT_BACKEND: str = Field(default="local")
 
+    # Backend ZONOS3-Mini (servidor HTTP local compatible /tts, por ejemplo
+    # llama.cpp serve en 127.0.0.1:9931). DEFAULT_BACKEND=zonos para usarlo.
+    ZONOS_URL: str = Field(default="http://127.0.0.1:9931")
+    ZONOS_TIMEOUT_SECONDS: int = Field(default=120)
+    ZONOS_SEED: int = Field(default=42)
+
     AUDIOBOOK_PARSE_CONCURRENCY: int = Field(default=3)
     AUDIOBOOK_GENERATE_CONCURRENCY: int = Field(default=2)
 
