@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📚 Qwen3-TTS Audiobook Studio
+# 📚 AIbook — Audiobook Studio
 
 **Full-length audiobooks from EPUB/text with multi-character AI voices — fork with production fixes for consumer GPUs.**
 
@@ -10,7 +10,7 @@
 
 </div>
 
-Turn books into audiobooks: upload an EPUB, let the LLM extract characters and assign voices, and generate hours of multi-voice audio with Qwen3-TTS. Voice cloning, preset voices, voice design, async job queue, JWT auth and voice cache are built in.
+Turn books into audiobooks: upload an EPUB, let the LLM extract characters and assign voices, and generate hours of multi-voice audio with ZONOS3-Mini (default, lighter CPU-friendly backend) or Qwen3-TTS. Voice cloning, preset voices, voice design, async job queue, JWT auth and voice cache are built in.
 
 ## 🛠 What this fork adds
 
@@ -23,8 +23,8 @@ This is a maintained fork of [bdim404/Qwen3-TTS-WebUI](https://github.com/bdim40
 ## 🚀 Quick start
 
 ```bash
-git clone https://github.com/SCP-00/qwen3-tts-webui-audiobook.git
-cd qwen3-tts-webui-audiobook
+git clone https://github.com/SCP-00/aibook.git
+cd aibook
 
 # Backend
 pip install -r qwen3-tts-backend/requirements.txt

@@ -66,7 +66,7 @@ python generar_audiolibro.py --guion fiesta-tech-tokyo.json --salida salida
 
 ## 2. Cómo usar el generador de audiolibros web (Qwen3 TTS Audiobook Studio)
 
-El repositorio `qwen3-tts-webui-audiobook` es la interfaz completa (FastAPI + React) para libros largos (EPUB/TXT) con análisis de personajes por LLM. Este ejemplo corto se generó con el script de la sección 1, pero la app sirve para el mismo flujo:
+El repositorio `aibook` es la interfaz completa (FastAPI + React) para libros largos (EPUB/TXT) con análisis de personajes por LLM. Este ejemplo corto se generó con el script de la sección 1, pero la app sirve para el mismo flujo:
 
 1. **Backend**
    ```bash
