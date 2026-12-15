@@ -1,0 +1,231 @@
+{
+  "titulo": "Fiesta Tech en Tokio: Proyecto Sakura",
+  "descripcion": "Historia corta estilo Wattpad. Cuatro personajes hablando Spanglish en una fiesta tecnológica en Shibuya, con una voz japonesa de fondo.",
+  "idioma_principal": "en",
+  "pausa_misma_voz": 0.30,
+  "pausa_cambio_voz": 0.55,
+  "personajes": {
+    "narradora": {
+      "nombre": "Narradora",
+      "voz": "Savannah_en-American_F_1",
+      "lang": "en",
+      "speed": 1.0,
+      "gain": 1.0,
+      "descripcion": "Narración en tercera persona, cercana y cinematográfica."
+    },
+    "mateo": {
+      "nombre": "Mateo",
+      "voz": "Wyatt_en-American_M_1",
+      "lang": "en",
+      "speed": 1.0,
+      "gain": 1.0,
+      "descripcion": "Hombre joven, 24 años, desarrollador latino. Spanglish rápido y entusiasta."
+    },
+    "hector": {
+      "nombre": "Don Héctor",
+      "voz": "Thaddeus_en-announcervoice_M_1",
+      "lang": "en",
+      "speed": 0.95,
+      "gain": 1.0,
+      "descripcion": "Hombre mayor, 62 años, inversionista. Voz grave de locutor, pausada."
+    },
+    "anya": {
+      "nombre": "Anya",
+      "voz": "Imogen_en-British_F_1",
+      "lang": "en",
+      "speed": 1.0,
+      "gain": 1.0,
+      "descripcion": "Chica rusa, 27 años, ingeniera de IA. Acento europeo (voz británica), dice 'blin', 'da', 'nyet'."
+    },
+    "val": {
+      "nombre": "Val",
+      "voz": "Ximena_es_F_1",
+      "lang": "es",
+      "speed": 1.0,
+      "gain": 1.0,
+      "descripcion": "Chica latina, 25 años, diseñadora. Voz española con frases en inglés."
+    },
+    "evento": {
+      "nombre": "Voz del evento",
+      "voz": "Meilin_zh-energetic_F_1",
+      "lang": "ja",
+      "speed": 0.95,
+      "gain": 0.16,
+      "descripcion": "Anuncios del recinto en japonés. Solo fondo, nunca interactúa."
+    }
+  },
+  "fondo": [
+    {
+      "personaje": "evento",
+      "texto": "みなさん、テックナイト東京へようこそ。今夜は最高のAIパーティーです。",
+      "posicion": 0.0
+    },
+    {
+      "personaje": "evento",
+      "texto": "次は、ロボット・ダンスのショーです。ステージにご注目ください。",
+      "posicion": 0.42
+    },
+    {
+      "personaje": "evento",
+      "texto": "まもなく、プロジェクト・サクラの発表です。お楽しみに。",
+      "posicion": 0.78
+    }
+  ],
+  "lineas": [
+    {
+      "tipo": "narracion",
+      "personaje": "narradora",
+      "texto": "Shibuya, Tokyo, viernes, 23:47. La azotea del edificio brillaba como una nave espacial, y la música techno hacía temblar los cristales."
+    },
+    {
+      "tipo": "narracion",
+      "personaje": "narradora",
+      "texto": "Mateo llegó con su laptop bajo el brazo, sudando. Había venido por su demo de IA, y tal vez, por la chica de rojo."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "mateo",
+      "texto": "Okay, okay, breathe, bro. This is the big night, no cap. Solo tengo que no hacer el ridículo."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "mateo",
+      "texto": "Y si mi demo falla delante de todos? Mi inglés es decent, pero mi nerviosismo es nivel Dios."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "val",
+      "texto": "Wepa! Tú también vienes por el hackathon? I am Val, diseñadora. This party is un vibe, totally."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "mateo",
+      "texto": "Mateo, nice to meet you. Developer, emprendedor, y perdido, básicamente."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "val",
+      "texto": "Ay, qué lindo. Quédate quieta, Val. You are here for the tech, not for el chico de la laptop."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "anya",
+      "texto": "Blin, this is crazy! I came for the AI demos, not for the sakura tea, da? I am Anya, engineer."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "anya",
+      "texto": "Todos hablan Spanglish. Bueno, yo también, kak dela, whatever. Just do not lose the group, Anya."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "hector",
+      "texto": "Buenas noches, jóvenes. Don Héctor, inversionista. Back in my day, technology was simple, mijo. But this, this is otra liga."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "mateo",
+      "texto": "Este señor es el inversionista que necesito. Play it cool, Mateo. Like, totally cool."
+    },
+    {
+      "tipo": "narracion",
+      "personaje": "narradora",
+      "texto": "En la pantalla gigante, un robot pequeño servía ramen. La fiesta era una feria, un concierto y un demo day, todo al mismo tiempo."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "val",
+      "texto": "Ay, Dios! Look at that robot with the ramen! Tú crees que me haga un taco? I am kidding, or not."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "anya",
+      "texto": "Nyet, no tacos. But I bet he can make borscht. Japanese robot, Russian soup, da? That is globalization, blin."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "hector",
+      "texto": "I like you kids. La energía, la creatividad. Pero falta algo: un producto que resuelva un problema real, no solo una demo bonita."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "val",
+      "texto": "Tiene razón el señor. My app no es solo bonita, it is real. Respira, Val, respira."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "mateo",
+      "texto": "Don Héctor, mi demo es sobre IA local. Sin nube, sin datos fuera de tu empresa. Privacy first, efficiency second."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "hector",
+      "texto": "Interesting. Local AI, eh. If this boy knows what he is doing, maybe I will invest. Maybe."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "anya",
+      "texto": "I can help with the inference part. My specialization es optimizar modelos en poca VRAM. Like, magic with numbers."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "mateo",
+      "texto": "Anya es increíble, y Val es wow. Focus, Mateo. Las dos son partner potential, not a dating show."
+    },
+    {
+      "tipo": "narracion",
+      "personaje": "narradora",
+      "texto": "De repente, las luces se apagaron. En la pantalla solo quedó una palabra: Project Sakura."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "val",
+      "texto": "Qué fue eso? This is not part of the schedule. I know, because I made the schedule."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "hector",
+      "texto": "Hmm. Un proyecto secreto en la fiesta. Manténganse atentos, muchachos. Esto se pone interesante."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "anya",
+      "texto": "Kak dela, I mean, what is going on? That is not my team demo. Nyet."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "val",
+      "texto": "Ay, no. Project Sakura. I have seen that logo before, en el correo de mi jefe. This is not good."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "mateo",
+      "texto": "Wait, wait! Look at my laptop. El sistema está recibiendo datos del proyecto, y está hablando en japonés."
+    },
+    {
+      "tipo": "narracion",
+      "personaje": "narradora",
+      "texto": "Una voz salió de los altavoces, suave y tranquila. Project Sakura no es un producto. Es una pregunta para todos ustedes."
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "anya",
+      "texto": "Bozhe moy. That is my voice. It is my own model. Did someone steal my model? Nyet, impossible."
+    },
+    {
+      "tipo": "dialogo",
+      "personaje": "hector",
+      "texto": "Young people, I think tonight is not a party anymore. It is a test. Están listos?"
+    },
+    {
+      "tipo": "pensamiento",
+      "personaje": "mateo",
+      "texto": "Okay, esta noche ya no es solo una fiesta tech. This is the beginning of something huge. Y tengo que estar a la altura."
+    },
+    {
+      "tipo": "narracion",
+      "personaje": "narradora",
+      "texto": "Y mientras Tokio seguía brillando detrás de los cristales, Mateo abrió su laptop. La música bajó, y el verdadero show estaba por comenzar."
+    }
+  ]
+}
