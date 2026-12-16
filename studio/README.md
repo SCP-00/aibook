@@ -77,6 +77,24 @@ $PY studio/cli.py chapters demo-fiesta-tech
 $PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
 ```
 
+## Historial de tomas y A/B
+
+`studio/takes.py` guarda versiones de audio por línea:
+
+- Al regenerar un clip, el servidor archiva la toma anterior y guarda la nueva como activa.
+- Cada toma tiene su propio WAV (`{proyecto}_take_{id}.wav`) y los campos para restaurarla (recortes, volumen, fundidos, voz, idioma, actitud, velocidad, semilla).
+- Fijar una toma (`activate`) copia esos campos y su audio al clip. Una toma activa no se puede eliminar.
+- En el inspector del clip, la tarjeta **Tomas** permite escuchar, marcar **A** y **B** para comparar, **Usar** una toma o eliminarla.
+
+```bash
+$PY studio/cli.py takes <proyecto> <clip>
+$PY studio/cli.py save-take <proyecto> <clip> --label "Toma final"
+$PY studio/cli.py use-take <proyecto> <clip> <take_id>
+$PY studio/cli.py delete-take <proyecto> <clip> <take_id>
+```
+
+API: `GET/POST /api/projects/{id}/clips/{clip}/takes`, `POST .../takes/{take}/activate`, `DELETE .../takes/{take}`. MCP: `list_takes`, `save_take`, `use_take`, `delete_take`.
+
 ## QA texto contra audio (WER)
 
 `studio/qa.py` revisa cada clip de voz contra su texto:
@@ -165,7 +183,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `list_takes`, `save_take`, `use_take`, `delete_take`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 
@@ -182,4 +200,5 @@ Imprime una configuración lista con:
 - `build_demo.py`: regenera el proyecto demo desde los segmentos reales.
 - `importers/`: importación de libros EPUB/DOCX con capítulos, personajes y propuesta de elenco.
 - `qa.py`: QA texto contra audio (saltadas, truncadas, WER y reintentos con mejor toma).
+- `takes.py`: historial de tomas por línea, activación y comparación A/B.
 - `seed/`: proyecto demo y audio incluido.

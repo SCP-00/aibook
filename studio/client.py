@@ -143,6 +143,22 @@ class StudioClient:
     def preflight(self, project_id: str, loudness: str = "none") -> dict:
         return self._request("POST", f"/api/projects/{project_id}/preflight", {"loudness": loudness})
 
+    # ── takes ─────────────────────────────────────────────────────────────
+    def takes(self, project_id: str, clip_id: str) -> dict:
+        return self._request("GET", f"/api/projects/{project_id}/clips/{clip_id}/takes")
+
+    def save_take(self, project_id: str, clip_id: str, label: Optional[str] = None) -> dict:
+        payload: dict[str, Any] = {}
+        if label:
+            payload["label"] = label
+        return self._request("POST", f"/api/projects/{project_id}/clips/{clip_id}/takes", payload)
+
+    def activate_take(self, project_id: str, clip_id: str, take_id: str) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/clips/{clip_id}/takes/{take_id}/activate", {})
+
+    def delete_take(self, project_id: str, clip_id: str, take_id: str) -> None:
+        self._request("DELETE", f"/api/projects/{project_id}/clips/{clip_id}/takes/{take_id}")
+
     # ── QA text vs audio ──────────────────────────────────────────────────
     def qa(self, project_id: str, retry: bool = False, max_retries: int = 1,
            wer_threshold: Optional[float] = None, transcripts: Optional[dict] = None) -> dict:

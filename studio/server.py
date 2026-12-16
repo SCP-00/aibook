@@ -45,6 +45,7 @@ try:
         preflight as preflight_module,
         qa as qa_module,
         render as render_module,
+        takes as takes_module,
     )
 except ImportError:  # running as a script from studio/
     import audio_io
@@ -56,6 +57,7 @@ except ImportError:  # running as a script from studio/
     import preflight as preflight_module
     import qa as qa_module
     import render as render_module
+    import takes as takes_module
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("STUDIO_DATA_DIR", BASE_DIR / "data"))
@@ -63,12 +65,14 @@ AUDIO_DIR = DATA_DIR / "audio"
 EXPORT_DIR = DATA_DIR / "exports"
 PROJECT_DIR = DATA_DIR / "projects"
 HISTORY_DIR = DATA_DIR / "history"
+TAKES_DIR = DATA_DIR / "takes"
 SEED_DIR = BASE_DIR / "seed"
 
-for folder in (AUDIO_DIR, EXPORT_DIR, PROJECT_DIR, HISTORY_DIR):
+for folder in (AUDIO_DIR, EXPORT_DIR, PROJECT_DIR, HISTORY_DIR, TAKES_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
 project_history = project_history_module.ProjectHistory(HISTORY_DIR)
+take_store = takes_module.TakeStore(TAKES_DIR)
 
 SR = audio_io.SR
 read_wav_bytes = audio_io.read_wav_bytes
@@ -532,6 +536,9 @@ async def delete_project(project_id: str) -> None:
         raise HTTPException(404, "Proyecto no encontrado")
     path.unlink()
     project_history.drop(project_id)
+    for filename in take_store.drop(project_id):
+        if not audio_in_use(filename):
+            (AUDIO_DIR / filename).unlink(missing_ok=True)
     return None
 
 
@@ -693,6 +700,60 @@ async def delete_clip(project_id: str, clip_id: str) -> None:
     save_project(project)
     if clip.get("audio") and not audio_in_use(clip["audio"]):
         (AUDIO_DIR / clip["audio"]).unlink(missing_ok=True)
+    for filename in take_store.delete_clip(project_id, clip_id):
+        if not audio_in_use(filename):
+            (AUDIO_DIR / filename).unlink(missing_ok=True)
+    return None
+
+
+@app.get("/api/projects/{project_id}/clips/{clip_id}/takes")
+async def list_takes(project_id: str, clip_id: str) -> dict:
+    project = load_project(project_id)
+    find_clip(project, clip_id)
+    return take_store.list(project_id, clip_id)
+
+
+@app.post("/api/projects/{project_id}/clips/{clip_id}/takes", status_code=201)
+async def save_take(project_id: str, clip_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    clip = find_clip(project, clip_id)
+    payload = payload if isinstance(payload, dict) else {}
+    take = take_store.snapshot(
+        project_id, clip_id, clip, AUDIO_DIR,
+        label=str(payload.get("label") or ""), source="manual",
+    )
+    if not take:
+        raise HTTPException(400, "El clip no tiene audio para guardar como toma")
+    return {**take_store.list(project_id, clip_id), "take": take}
+
+
+@app.post("/api/projects/{project_id}/clips/{clip_id}/takes/{take_id}/activate")
+async def activate_take(project_id: str, clip_id: str, take_id: str) -> dict:
+    project = load_project(project_id)
+    clip = find_clip(project, clip_id)
+    take = take_store.set_active(project_id, clip_id, take_id)
+    if not take:
+        raise HTTPException(404, "Toma no encontrada")
+    clip.update(takes_module.clip_fields_from_take(take))
+    clip["status"] = "ready"
+    clip["error"] = None
+    clip["generatedAt"] = take.get("createdAt") or clip.get("generatedAt")
+    save_project(project)
+    return {"clip": clip, **take_store.list(project_id, clip_id)}
+
+
+@app.delete("/api/projects/{project_id}/clips/{clip_id}/takes/{take_id}", status_code=204)
+async def delete_take(project_id: str, clip_id: str, take_id: str) -> None:
+    project = load_project(project_id)
+    find_clip(project, clip_id)
+    if take_store.active_id(project_id, clip_id) == take_id:
+        raise HTTPException(409, "No se puede eliminar la toma activa")
+    take = take_store.remove(project_id, clip_id, take_id)
+    if not take:
+        raise HTTPException(404, "Toma no encontrada")
+    filename = take.get("audio")
+    if filename and not audio_in_use(filename):
+        (AUDIO_DIR / filename).unlink(missing_ok=True)
     return None
 
 
@@ -718,6 +779,11 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
     clip["status"] = "generating"
     clip["error"] = None
     save_project(project)
+    before_take = None
+    if clip.get("audio") and (AUDIO_DIR / clip["audio"]).exists():
+        before_take = take_store.snapshot(
+            project_id, clip_id, clip, AUDIO_DIR, source="before-regenerate",
+        )
     try:
         async with _tts_lock:
             async with httpx.AsyncClient(timeout=240) as client:
@@ -743,6 +809,11 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
             "error": None,
             "generatedAt": now_iso(),
         })
+        if before_take and not take_store.active_id(project_id, clip_id):
+            take_store.set_active(project_id, clip_id, before_take["id"])
+        take_store.snapshot(
+            project_id, clip_id, clip, AUDIO_DIR, source="generated", make_active=True,
+        )
     except Exception as exc:
         clip["status"] = "error"
         clip["error"] = str(exc)

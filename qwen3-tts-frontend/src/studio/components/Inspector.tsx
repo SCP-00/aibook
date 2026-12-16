@@ -1,6 +1,8 @@
-import { Bookmark, Copy, Mic2, Music2, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Bookmark, Copy, History, Mic2, Music2, Pause, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { audioUrl } from '../api'
 import { formatTime } from '../audio'
-import type { DuckingSettings, StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
+import type { ClipTake, DuckingSettings, StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
 import { ATTITUDES, DEFAULT_DUCKING, LANGUAGES } from '../types'
 
 interface InspectorProps {
@@ -25,12 +27,162 @@ interface InspectorProps {
   onDeleteChapter: (chapterId: string) => void
   onSeek: (value: number) => void
   onUpdateDucking: (fields: Partial<DuckingSettings>) => void
+  takes: ClipTake[]
+  activeTakeId: string | null
+  onSaveTake: (clipId: string, label?: string) => void
+  onActivateTake: (clipId: string, takeId: string) => void
+  onDeleteTake: (clipId: string, takeId: string) => void
 }
 
 const inputClass =
   'w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-slate-200 outline-none focus:border-sky-400/60'
 const labelClass = 'mb-1 block text-[9px] font-medium uppercase tracking-widest text-slate-500'
 const COLORS = ['#38bdf8', '#f472b6', '#a78bfa', '#34d399', '#f59e0b', '#fb7185', '#22d3ee', '#c084fc']
+
+function TakesPanel({ clip, takes, activeTakeId, onSave, onActivate, onDelete }: {
+  clip: StudioClip
+  takes: ClipTake[]
+  activeTakeId: string | null
+  onSave: (clipId: string, label?: string) => void
+  onActivate: (clipId: string, takeId: string) => void
+  onDelete: (clipId: string, takeId: string) => void
+}) {
+  const [aId, setAId] = useState<string | null>(null)
+  const [bId, setBId] = useState<string | null>(null)
+  const [playingId, setPlayingId] = useState<string | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  useEffect(() => () => { audioRef.current?.pause(); audioRef.current = null }, [])
+
+  const play = (take: ClipTake) => {
+    audioRef.current?.pause()
+    if (playingId === take.id) {
+      setPlayingId(null)
+      return
+    }
+    const audio = new Audio(audioUrl(take.audio))
+    audioRef.current = audio
+    setPlayingId(take.id)
+    audio.onended = () => setPlayingId((current) => (current === take.id ? null : current))
+    void audio.play().catch(() => setPlayingId(null))
+  }
+  const takeA = aId ? takes.find((item) => item.id === aId) ?? null : null
+  const takeB = bId ? takes.find((item) => item.id === bId) ?? null : null
+
+  return (
+    <div className="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <History className="h-3 w-3 text-sky-400" />
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Tomas</span>
+        <button
+          type="button"
+          disabled={!clip.audio}
+          onClick={() => onSave(clip.id)}
+          className="ml-auto rounded border border-white/10 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+          title="Guarda el audio actual como una toma nueva"
+        >
+          Guardar toma
+        </button>
+      </div>
+      {takes.length === 0 ? (
+        <p className="text-[10px] leading-relaxed text-slate-500">
+          Aún no hay tomas. Genera el audio o pulsa “Guardar toma”; cada regeneración archiva la toma anterior.
+        </p>
+      ) : (
+        <div className="space-y-1">
+          {takes.map((take) => {
+            const active = take.id === activeTakeId
+            const isA = take.id === aId
+            const isB = take.id === bId
+            return (
+              <div key={take.id} className={`rounded-md border px-2 py-1.5 ${active ? 'border-amber-400/40 bg-amber-400/10' : 'border-white/5 bg-black/20'}`}>
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-[10px] font-medium text-slate-200">{take.label}</span>
+                  {active ? <span className="rounded bg-amber-400/20 px-1 text-[8px] uppercase text-amber-300">Activa</span> : null}
+                  <span className="ml-auto shrink-0 font-mono text-[9px] text-slate-500">
+                    {Number(take.duration ?? take.sourceDuration ?? 0).toFixed(1)}s
+                  </span>
+                </div>
+                <p className="truncate text-[9px] text-slate-500">
+                  {take.voice ?? '—'} · {String(take.createdAt ?? '').slice(0, 16).replace('T', ' ')}
+                </p>
+                <div className="mt-1 flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => play(take)}
+                    className="flex h-5 items-center gap-1 rounded border border-white/10 px-1.5 text-[9px] text-slate-300 hover:bg-white/5"
+                    title="Escuchar toma"
+                  >
+                    {playingId === take.id ? <Pause className="h-2.5 w-2.5" /> : <Play className="h-2.5 w-2.5" />}
+                    Escuchar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAId((current) => (current === take.id ? null : take.id))}
+                    className={`h-5 w-5 rounded border text-[9px] font-semibold ${isA ? 'border-sky-400 bg-sky-400/20 text-sky-300' : 'border-white/10 text-slate-400 hover:bg-white/5'}`}
+                    title="Marcar como A para comparar"
+                  >
+                    A
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBId((current) => (current === take.id ? null : take.id))}
+                    className={`h-5 w-5 rounded border text-[9px] font-semibold ${isB ? 'border-violet-400 bg-violet-400/20 text-violet-300' : 'border-white/10 text-slate-400 hover:bg-white/5'}`}
+                    title="Marcar como B para comparar"
+                  >
+                    B
+                  </button>
+                  {!active ? (
+                    <button
+                      type="button"
+                      onClick={() => onActivate(clip.id, take.id)}
+                      className="ml-auto rounded border border-emerald-400/30 px-1.5 py-0.5 text-[9px] text-emerald-300 hover:bg-emerald-400/10"
+                      title="Fijar esta toma como audio del clip"
+                    >
+                      Usar
+                    </button>
+                  ) : null}
+                  {!active ? (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(clip.id, take.id)}
+                      className="rounded p-0.5 text-slate-500 hover:text-rose-300"
+                      title="Eliminar toma"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {takeA || takeB ? (
+        <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-white/10 bg-black/20 px-2 py-1">
+          <span className="text-[9px] font-semibold uppercase tracking-widest text-slate-500">A/B</span>
+          <button
+            type="button"
+            disabled={!takeA}
+            onClick={() => takeA && play(takeA)}
+            className="rounded border border-sky-400/30 px-1.5 py-0.5 text-[9px] text-sky-300 hover:bg-sky-400/10 disabled:opacity-35"
+            title={takeA ? `Escuchar A: ${takeA.label}` : 'Marca una toma como A'}
+          >
+            A · {takeA?.label ?? '—'}
+          </button>
+          <button
+            type="button"
+            disabled={!takeB}
+            onClick={() => takeB && play(takeB)}
+            className="truncate rounded border border-violet-400/30 px-1.5 py-0.5 text-[9px] text-violet-300 hover:bg-violet-400/10 disabled:opacity-35"
+            title={takeB ? `Escuchar B: ${takeB.label}` : 'Marca una toma como B'}
+          >
+            B · {takeB?.label ?? '—'}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
 
 function VoiceSelect({ value, onChange, voices }: { value: string; onChange: (value: string) => void; voices: StudioVoice[] }) {
   const groups = new Map<string, StudioVoice[]>()
@@ -76,6 +228,11 @@ export function Inspector({
   onDeleteChapter,
   onSeek,
   onUpdateDucking,
+  takes,
+  activeTakeId,
+  onSaveTake,
+  onActivateTake,
+  onDeleteTake,
 }: InspectorProps) {
   if (clip) {
     const owner = clip.characterId ? project.characters.find((item) => item.id === clip.characterId) : null
@@ -312,6 +469,15 @@ export function Inspector({
           >
             <Scissors className="h-3 w-3" /> Dividir en cursor ({formatTime(playhead)})
           </button>
+          <TakesPanel
+            key={clip.id}
+            clip={clip}
+            takes={takes}
+            activeTakeId={activeTakeId}
+            onSave={onSaveTake}
+            onActivate={onActivateTake}
+            onDelete={onDeleteTake}
+          />
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"

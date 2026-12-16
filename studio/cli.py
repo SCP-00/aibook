@@ -315,6 +315,43 @@ def cmd_preflight(args) -> None:
         print(f"  [{mark:<5}] {check.get('label')}: {check.get('value')} (objetivo: {check.get('target')})")
 
 
+def cmd_takes(args) -> None:
+    data = client.takes(args.project, args.clip)
+    if args.json:
+        emit(data, True)
+        return
+    if not data.get("takes"):
+        print("Sin tomas guardadas para este clip")
+        return
+    for take in data.get("takes", []):
+        mark = "*" if take.get("id") == data.get("activeTakeId") else " "
+        duration = take.get("duration") or take.get("sourceDuration") or 0
+        print(f"{mark} {take['id']:<14} {take.get('label', ''):<16} {float(duration):6.2f}s  {take.get('voice', '')}  {take.get('createdAt', '')}")
+
+
+def cmd_save_take(args) -> None:
+    data = client.save_take(args.project, args.clip, args.label)
+    if args.json:
+        emit(data, True)
+        return
+    take = data.get("take") or {}
+    print(f"Toma guardada: {take.get('id')} ({take.get('label')})  {take.get('audio')}")
+
+
+def cmd_use_take(args) -> None:
+    result = client.activate_take(args.project, args.clip, args.take)
+    if args.json:
+        emit(result, True)
+        return
+    clip = result.get("clip") or {}
+    print(f"Toma activa: {result.get('activeTakeId')}  clip {clip.get('id')}  {float(clip.get('duration') or 0):.2f}s")
+
+
+def cmd_delete_take(args) -> None:
+    client.delete_take(args.project, args.clip, args.take)
+    print("Toma eliminada")
+
+
 def cmd_qa(args) -> None:
     result = client.qa(
         args.project, retry=args.retry, max_retries=args.max_retries,
@@ -588,6 +625,29 @@ def build_parser() -> argparse.ArgumentParser:
                            choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
                            help="Preset de sonoridad para medir la mezcla")
     preflight.set_defaults(func=cmd_preflight)
+
+    takes = sub.add_parser("takes", parents=[common], help="Lista las tomas guardadas de un clip")
+    takes.add_argument("project")
+    takes.add_argument("clip")
+    takes.set_defaults(func=cmd_takes)
+
+    save_take = sub.add_parser("save-take", parents=[common], help="Guarda el audio actual del clip como toma")
+    save_take.add_argument("project")
+    save_take.add_argument("clip")
+    save_take.add_argument("--label")
+    save_take.set_defaults(func=cmd_save_take)
+
+    use_take = sub.add_parser("use-take", parents=[common], help="Fija una toma como audio activo del clip")
+    use_take.add_argument("project")
+    use_take.add_argument("clip")
+    use_take.add_argument("take")
+    use_take.set_defaults(func=cmd_use_take)
+
+    del_take = sub.add_parser("delete-take", parents=[common], help="Elimina una toma no activa")
+    del_take.add_argument("project")
+    del_take.add_argument("clip")
+    del_take.add_argument("take")
+    del_take.set_defaults(func=cmd_delete_take)
 
     qa = sub.add_parser("qa", parents=[common], help="Revisa el audio contra el texto (saltadas, truncadas, WER)")
     qa.add_argument("project")

@@ -223,6 +223,54 @@ TOOLS = [
         },
     },
     {
+        "name": "list_takes",
+        "description": "Lista las tomas guardadas de un clip (audio, voz, duración, fecha) e indica la activa.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}, "clip_id": {"type": "string"}},
+            "required": ["project_id", "clip_id"],
+        },
+    },
+    {
+        "name": "save_take",
+        "description": "Guarda el audio actual del clip como una toma nueva.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "clip_id": {"type": "string"},
+                "label": {"type": "string"},
+            },
+            "required": ["project_id", "clip_id"],
+        },
+    },
+    {
+        "name": "use_take",
+        "description": "Fija una toma como audio activo del clip.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "clip_id": {"type": "string"},
+                "take_id": {"type": "string"},
+            },
+            "required": ["project_id", "clip_id", "take_id"],
+        },
+    },
+    {
+        "name": "delete_take",
+        "description": "Elimina una toma no activa del clip.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "clip_id": {"type": "string"},
+                "take_id": {"type": "string"},
+            },
+            "required": ["project_id", "clip_id", "take_id"],
+        },
+    },
+    {
         "name": "qa_project",
         "description": "Revisa los clips de voz contra su texto: detecta audio saltado, truncado o sin audio, y calcula WER si se dan transcripciones. Con retry=true regenera las tomas malas y guarda la mejor.",
         "inputSchema": {
@@ -480,6 +528,15 @@ def call_tool(name: str, args: dict) -> dict:
         if fields:
             return tool_result(client.set_ducking(args["project_id"], **fields))
         return tool_result(client.ducking(args["project_id"]))
+    if name == "list_takes":
+        return tool_result(client.takes(args["project_id"], args["clip_id"]))
+    if name == "save_take":
+        return tool_result(client.save_take(args["project_id"], args["clip_id"], args.get("label")))
+    if name == "use_take":
+        return tool_result(client.activate_take(args["project_id"], args["clip_id"], args["take_id"]))
+    if name == "delete_take":
+        client.delete_take(args["project_id"], args["clip_id"], args["take_id"])
+        return tool_result({"deleted": args["take_id"]})
     if name == "qa_project":
         return tool_result(client.qa(
             args["project_id"], bool(args.get("retry", False)),

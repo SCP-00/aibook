@@ -13,6 +13,7 @@ import type {
   DuckingSettings,
   Chapter,
   QAResult,
+  TakesResponse,
 } from './types'
 
 const BASE = (import.meta.env.VITE_STUDIO_API_URL as string | undefined) ?? '/studio-api'
@@ -138,6 +139,20 @@ export const studioApi = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+  takes: (projectId: string, clipId: string) =>
+    request<TakesResponse>(`/api/projects/${projectId}/clips/${clipId}/takes`),
+  saveTake: (projectId: string, clipId: string, label?: string) =>
+    request<TakesResponse & { take: unknown }>(`/api/projects/${projectId}/clips/${clipId}/takes`, {
+      method: 'POST',
+      body: JSON.stringify(label ? { label } : {}),
+    }),
+  activateTake: (projectId: string, clipId: string, takeId: string) =>
+    request<TakesResponse & { clip: StudioClip }>(
+      `/api/projects/${projectId}/clips/${clipId}/takes/${takeId}/activate`,
+      { method: 'POST', body: '{}' },
+    ),
+  deleteTake: (projectId: string, clipId: string, takeId: string) =>
+    request<void>(`/api/projects/${projectId}/clips/${clipId}/takes/${takeId}`, { method: 'DELETE' }),
   qa: (projectId: string, options?: { retry?: boolean; maxRetries?: number; werThreshold?: number }) =>
     request<QAResult>(`/api/projects/${projectId}/qa`, {
       method: 'POST',

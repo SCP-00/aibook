@@ -210,6 +210,31 @@ export interface PreflightReport {
   render?: RenderResult
 }
 
+export interface ClipTake {
+  id: string
+  clipId: string
+  audio: string
+  label: string
+  source: string
+  createdAt: string
+  status?: string
+  duration?: number
+  sourceDuration?: number
+  voice?: string | null
+  language?: string
+  attitude?: string
+  speed?: number
+  seed?: number
+  text?: string
+}
+
+export interface TakesResponse {
+  projectId: string
+  clipId: string
+  activeTakeId: string | null
+  takes: ClipTake[]
+}
+
 export interface QAClipResult {
   clipId: string
   text: string

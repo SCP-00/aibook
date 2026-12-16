@@ -14,6 +14,7 @@ import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
 import { DEFAULT_DUCKING } from './types'
 import type {
+  ClipTake,
   DuckingSettings,
   PackageReport,
   PreflightReport,
@@ -30,6 +31,7 @@ import type {
   StudioProjectSummary,
   StudioTrack,
   StudioVoice,
+  TakesResponse,
 } from './types'
 
 const DEFAULT_VOICES: Record<string, string> = {
@@ -56,6 +58,8 @@ export default function StudioPage() {
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null)
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null)
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null)
+  const [takesInfo, setTakesInfo] = useState<TakesResponse | null>(null)
+  const [takesVersion, setTakesVersion] = useState(0)
   const [pps, setPps] = useState(64)
   const [generatingIds, setGeneratingIds] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState(false)
@@ -120,6 +124,24 @@ export default function StudioPage() {
     }
     if (!saving) void refreshHistory(project.id)
   }, [project?.id, saving, refreshHistory])
+
+  useEffect(() => {
+    if (!project?.id || !selectedClipId) {
+      setTakesInfo(null)
+      return
+    }
+    let cancelled = false
+    studioApi.takes(project.id, selectedClipId)
+      .then((data) => {
+        if (!cancelled) setTakesInfo(data)
+      })
+      .catch(() => {
+        // takes are auxiliary
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [project?.id, selectedClipId, takesVersion])
 
   useEffect(() => {
     let cancelled = false
@@ -379,6 +401,7 @@ export default function StudioPage() {
       } else {
         toast.success('Audio generado')
       }
+      setTakesVersion((value) => value + 1)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo generar el audio')
     } finally {
@@ -718,6 +741,52 @@ export default function StudioPage() {
     }
   }, [bookFile, refreshProjects])
 
+  const saveTake = useCallback(async (clipId: string, label?: string) => {
+    if (!project) return
+    try {
+      const data = await studioApi.saveTake(project.id, clipId, label)
+      setTakesInfo(data)
+      setTakesVersion((value) => value + 1)
+      toast.success('Toma guardada')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo guardar la toma')
+    }
+  }, [project])
+
+  const activateTake = useCallback(async (clipId: string, takeId: string) => {
+    if (!project) return
+    try {
+      const result = await studioApi.activateTake(project.id, clipId, takeId)
+      setProject((prev) => prev ? {
+        ...prev,
+        clips: prev.clips.map((item) => (item.id === clipId ? result.clip : item)),
+      } : prev)
+      setTakesInfo({
+        projectId: result.projectId,
+        clipId: result.clipId,
+        activeTakeId: result.activeTakeId,
+        takes: result.takes,
+      })
+      setTakesVersion((value) => value + 1)
+      toast.success('Toma fijada como audio del clip')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo fijar la toma')
+    }
+  }, [project])
+
+  const deleteTake = useCallback(async (clipId: string, takeId: string) => {
+    if (!project) return
+    try {
+      await studioApi.deleteTake(project.id, clipId, takeId)
+      const data = await studioApi.takes(project.id, clipId)
+      setTakesInfo(data)
+      setTakesVersion((value) => value + 1)
+      toast.success('Toma eliminada')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo eliminar la toma')
+    }
+  }, [project])
+
   const previewClip = useCallback((clip: StudioClip) => {
     player.seek(clip.start)
     void player.play(clip.start)
@@ -928,6 +997,11 @@ export default function StudioPage() {
             onDeleteChapter={deleteChapter}
             onSeek={player.seek}
             onUpdateDucking={updateDucking}
+            takes={selectedClip && takesInfo?.clipId === selectedClip.id ? (takesInfo.takes as ClipTake[]) : []}
+            activeTakeId={selectedClip && takesInfo?.clipId === selectedClip.id ? takesInfo.activeTakeId : null}
+            onSaveTake={(clipId, label) => void saveTake(clipId, label)}
+            onActivateTake={(clipId, takeId) => void activateTake(clipId, takeId)}
+            onDeleteTake={(clipId, takeId) => void deleteTake(clipId, takeId)}
           />
         </div>
       ) : (
