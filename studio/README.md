@@ -59,6 +59,15 @@ El render acepta un preset de sonoridad en la barra superior o con `--loudness`:
 `none`, `podcast-stereo` (-16 LUFS), `podcast-mono` (-19 LUFS) y `audiobook-acx` (-20 LUFS, pico -3 dB).
 La medición usa la curva K de ITU-R BS.1770 con compuertas. La respuesta incluye `lufs`, `peakDb`, `rmsDb` y `gainDb`.
 
+## Ducking de música
+
+`studio/ducking.py` baja la música cuando hay voz. Se activa en el inspector del proyecto (**Ducking de música**) o con el comando `ducking`. El render separa la voz y la música, mide la voz con un umbral y aplica ataque y liberación a la ganancia de la música. El informe del render incluye `ducking` (`enabled`, `amountDb`, `activeRatio`, `minMusicGainDb`). El paquete y el preflight usan el mismo pipeline.
+
+```bash
+$PY studio/cli.py ducking demo-fiesta-tech --enable --amount-db -12 --attack-ms 80 --release-ms 350 --threshold-db -35
+$PY studio/cli.py ducking demo-fiesta-tech --disable
+```
+
 ## Capítulos y paquete
 
 `studio/chapters.py` detecta capítulos (lista `chapters` del proyecto, campo `chapter` en clips, o pausas de 2 s) y exporta un paquete: `chapters.json`, M4B con capítulos, MP3 completo con capítulos ID3 CHAP/CTOC y un MP3 por capítulo. Si no hay ffmpeg, exporta WAV por capítulo y avisa. El paquete usa `imageio-ffmpeg` si está instalado (`pip install imageio-ffmpeg`).
@@ -96,6 +105,7 @@ $PY studio/cli.py move-line demo-fiesta-tech <clip_id> --to otro-proyecto --mode
 $PY studio/cli.py chapters demo-fiesta-tech
 $PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
 $PY studio/cli.py preflight demo-fiesta-tech --loudness audiobook-acx
+$PY studio/cli.py ducking demo-fiesta-tech --enable --amount-db -12
 $PY studio/cli.py history demo-fiesta-tech
 $PY studio/cli.py undo demo-fiesta-tech
 $PY studio/cli.py redo demo-fiesta-tech
@@ -122,7 +132,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 

@@ -193,8 +193,24 @@ TOOLS = [
         },
     },
     {
+        "name": "configure_ducking",
+        "description": "Configura el ducking de música bajo la voz: baja la música cuando hay diálogo. Sin campos, devuelve la configuración actual.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "amount_db": {"type": "number", "description": "Cuánto baja la música en dB (de -36 a 0)"},
+                "attack_ms": {"type": "number"},
+                "release_ms": {"type": "number"},
+                "threshold_db": {"type": "number"},
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
         "name": "render_project",
-        "description": "Mezcla el proyecto a WAV. Si se da output_path, guarda el archivo local. loudness normaliza la sonoridad.",
+        "description": "Mezcla el proyecto a WAV. Si se da output_path, guarda el archivo local. loudness normaliza la sonoridad. Aplica el ducking guardado en el proyecto.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -413,6 +429,21 @@ def call_tool(name: str, args: dict) -> dict:
         if args.get("volume") is not None:
             clip = client.update_clip(args["project_id"], clip["id"], volume=args["volume"])
         return tool_result(clip)
+    if name == "configure_ducking":
+        fields = {}
+        if "enabled" in args:
+            fields["enabled"] = args["enabled"]
+        if "amount_db" in args:
+            fields["amountDb"] = args["amount_db"]
+        if "attack_ms" in args:
+            fields["attackMs"] = args["attack_ms"]
+        if "release_ms" in args:
+            fields["releaseMs"] = args["release_ms"]
+        if "threshold_db" in args:
+            fields["thresholdDb"] = args["threshold_db"]
+        if fields:
+            return tool_result(client.set_ducking(args["project_id"], **fields))
+        return tool_result(client.ducking(args["project_id"]))
     if name == "render_project":
         result = client.render(args["project_id"], args.get("loudness", "none"))
         if args.get("output_path"):

@@ -38,6 +38,7 @@ try:
     from . import (
         audio_io,
         chapters as chapters_module,
+        ducking as ducking_module,
         history as project_history_module,
         loudness as loudness_module,
         preflight as preflight_module,
@@ -46,6 +47,7 @@ try:
 except ImportError:  # running as a script from studio/
     import audio_io
     import chapters as chapters_module
+    import ducking as ducking_module
     import history as project_history_module
     import loudness as loudness_module
     import preflight as preflight_module
@@ -381,6 +383,7 @@ def new_project(title: str, language: str = "es", description: str = "") -> dict
         "characters": [],
         "tracks": [dict(track) for track in DEFAULT_TRACKS],
         "clips": [],
+        "ducking": dict(ducking_module.DEFAULT_SETTINGS),
         "createdAt": stamp,
         "updatedAt": stamp,
     }
@@ -490,10 +493,32 @@ async def get_project(project_id: str) -> dict:
 @app.put("/api/projects/{project_id}")
 async def update_project(project_id: str, payload: dict = Body(...)) -> dict:
     current = load_project(project_id)
-    for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters"):
+    for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters", "ducking"):
         if key in payload:
-            current[key] = payload[key]
+            current[key] = ducking_module.normalize_settings(payload[key]) if key == "ducking" else payload[key]
     return save_project(current)
+
+
+def apply_ducking_override(project: dict, payload: dict) -> None:
+    override = payload.get("ducking") if isinstance(payload, dict) else None
+    if isinstance(override, dict):
+        merged = {**ducking_module.get_settings(project), **override}
+        project["ducking"] = ducking_module.normalize_settings(merged)
+
+
+@app.get("/api/projects/{project_id}/ducking")
+async def get_ducking(project_id: str) -> dict:
+    project = load_project(project_id)
+    return {"projectId": project_id, "ducking": ducking_module.get_settings(project)}
+
+
+@app.put("/api/projects/{project_id}/ducking")
+async def set_ducking(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    merged = {**ducking_module.get_settings(project), **(payload if isinstance(payload, dict) else {})}
+    project["ducking"] = ducking_module.normalize_settings(merged)
+    save_project(project)
+    return {"projectId": project_id, "ducking": project["ducking"]}
 
 
 @app.delete("/api/projects/{project_id}", status_code=204)
@@ -798,6 +823,7 @@ async def render_project(project_id: str, payload: dict = Body(default={})) -> d
     preset = str(payload.get("loudness") or "none").lower()
     if preset not in loudness_module.PRESETS:
         raise HTTPException(400, f"Preset de sonoridad desconocido: {preset}")
+    apply_ducking_override(project, payload)
     try:
         mix, report = render_module.render_mix(project, AUDIO_DIR, preset)
     except ValueError as exc:
@@ -926,6 +952,7 @@ async def preflight_project(project_id: str, payload: dict = Body(default={})) -
     preset = str(payload.get("loudness") or "none").lower()
     if preset not in loudness_module.PRESETS:
         raise HTTPException(400, f"Preset de sonoridad desconocido: {preset}")
+    apply_ducking_override(project, payload)
     try:
         mix, report = render_module.render_mix(project, AUDIO_DIR, preset)
     except ValueError as exc:
@@ -950,6 +977,7 @@ async def project_package(project_id: str, payload: dict = Body(default={})) -> 
     chapters_payload = payload.get("chapters")
     if isinstance(chapters_payload, list):
         project["chapters"] = chapters_payload
+    apply_ducking_override(project, payload)
     try:
         manifest = chapters_module.export_package(project, AUDIO_DIR, EXPORT_DIR, preset)
     except ValueError as exc:

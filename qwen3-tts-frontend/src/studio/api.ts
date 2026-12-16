@@ -10,6 +10,7 @@ import type {
   StudioProjectSummary,
   StudioVoice,
   StudioChapter,
+  DuckingSettings,
   Chapter,
 } from './types'
 
@@ -89,10 +90,10 @@ export const studioApi = {
       `/api/projects/${projectId}/audio?trackId=${encodeURIComponent(trackId)}&start=${start}&name=${encodeURIComponent(name)}`,
       { method: 'POST', body: blob, headers: { 'Content-Type': 'audio/wav' } },
     ),
-  render: (projectId: string, loudness = 'none') =>
+  render: (projectId: string, loudness = 'none', ducking?: DuckingSettings) =>
     request<RenderResult>(`/api/projects/${projectId}/render`, {
       method: 'POST',
-      body: JSON.stringify({ loudness }),
+      body: JSON.stringify(ducking ? { loudness, ducking } : { loudness }),
     }),
   splitClip: (projectId: string, clipId: string, at: number) =>
     request<{ left: StudioClip; right: StudioClip }>(
@@ -106,15 +107,26 @@ export const studioApi = {
     ),
   chapters: (projectId: string) =>
     request<{ projectId: string; chapters: Chapter[] }>(`/api/projects/${projectId}/chapters`),
-  package: (projectId: string, loudness = 'none', chapters?: StudioChapter[]) =>
+  package: (projectId: string, loudness = 'none', chapters?: StudioChapter[], ducking?: DuckingSettings) =>
     request<PackageReport>(`/api/projects/${projectId}/package`, {
       method: 'POST',
-      body: JSON.stringify(chapters ? { loudness, chapters } : { loudness }),
+      body: JSON.stringify({
+        loudness,
+        ...(chapters ? { chapters } : {}),
+        ...(ducking ? { ducking } : {}),
+      }),
     }),
-  preflight: (projectId: string, loudness = 'none') =>
+  preflight: (projectId: string, loudness = 'none', ducking?: DuckingSettings) =>
     request<PreflightReport>(`/api/projects/${projectId}/preflight`, {
       method: 'POST',
-      body: JSON.stringify({ loudness }),
+      body: JSON.stringify(ducking ? { loudness, ducking } : { loudness }),
+    }),
+  ducking: (projectId: string) =>
+    request<{ projectId: string; ducking: DuckingSettings }>(`/api/projects/${projectId}/ducking`),
+  setDucking: (projectId: string, settings: Partial<DuckingSettings>) =>
+    request<{ projectId: string; ducking: DuckingSettings }>(`/api/projects/${projectId}/ducking`, {
+      method: 'PUT',
+      body: JSON.stringify(settings),
     }),
   history: (projectId: string) => request<StudioHistory>(`/api/projects/${projectId}/history`),
   undo: (projectId: string) =>

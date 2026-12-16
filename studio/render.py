@@ -10,9 +10,10 @@ from pathlib import Path
 import numpy as np
 
 try:
-    from . import audio_io, loudness as loudness_module
+    from . import audio_io, ducking as ducking_module, loudness as loudness_module
 except ImportError:  # running as a script from studio/
     import audio_io
+    import ducking as ducking_module
     import loudness as loudness_module
 
 
@@ -33,11 +34,16 @@ def render_mix(project: dict, audio_dir: Path, loudness_preset: str = "none") ->
         float(clip.get("start", 0)) + float(clip.get("duration", 0)) for clip in clips
     )
     mix = np.zeros(int(math.ceil(total * sr)) + sr, dtype=np.float32)
+    duck_settings = ducking_module.get_settings(project)
+    duck_enabled = bool(duck_settings["enabled"])
+    voice_bus = np.zeros_like(mix) if duck_enabled else None
+    music_bus = np.zeros_like(mix) if duck_enabled else None
 
     for clip in clips:
         track = tracks.get(clip.get("trackId"), {})
         if track.get("muted"):
             continue
+        track_kind = track.get("kind")
         path = audio_dir / str(clip["audio"])
         if not path.exists():
             continue
@@ -61,7 +67,21 @@ def render_mix(project: dict, audio_dir: Path, loudness_preset: str = "none") ->
             piece[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
         offset = int(round(float(clip.get("start", 0)) * sr))
         end = min(offset + len(piece), len(mix))
-        mix[offset:end] += piece[:end - offset] * volume
+        segment = piece[:end - offset] * volume
+        if duck_enabled and track_kind == "music" and music_bus is not None:
+            music_bus[offset:end] += segment
+        elif duck_enabled and track_kind == "voice" and voice_bus is not None:
+            voice_bus[offset:end] += segment
+            mix[offset:end] += segment
+        else:
+            mix[offset:end] += segment
+
+    if duck_enabled and music_bus is not None and voice_bus is not None:
+        music_bus, duck_report = ducking_module.apply_ducking(voice_bus, music_bus, sr, duck_settings)
+        mix += music_bus
+    else:
+        duck_report = ducking_module.normalize_settings(duck_settings)
+        duck_report.update({"activeRatio": 0.0, "minMusicGainDb": 0.0})
 
     peak = float(np.max(np.abs(mix))) if len(mix) else 0.0
     if peak > 0.99:
@@ -84,5 +104,6 @@ def render_mix(project: dict, audio_dir: Path, loudness_preset: str = "none") ->
         "peakDb": loudness_module.peak_db(mix),
         "rmsDb": loudness_module.rms_db(mix),
         "gainDb": round(gain_db, 2),
+        "ducking": duck_report,
     }
     return mix, report

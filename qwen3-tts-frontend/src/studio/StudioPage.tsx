@@ -11,7 +11,9 @@ import { PackageModal } from './components/PackageModal'
 import { PreflightModal } from './components/PreflightModal'
 import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
+import { DEFAULT_DUCKING } from './types'
 import type {
+  DuckingSettings,
   PackageReport,
   PreflightReport,
   RenderResult,
@@ -212,6 +214,13 @@ export default function StudioPage() {
     } : prev)
   }, [])
 
+  const updateDucking = useCallback((fields: Partial<DuckingSettings>) => {
+    setProject((prev) => prev ? {
+      ...prev,
+      ducking: { ...DEFAULT_DUCKING, ...(prev.ducking ?? {}), ...fields },
+    } : prev)
+  }, [])
+
   const addChapter = useCallback((at?: number) => {
     if (!project) return
     const start = Math.max(0, Math.round((at ?? player.position) * 10) / 10)
@@ -390,10 +399,11 @@ export default function StudioPage() {
     if (!project) return
     setRendering(true)
     try {
-      const result = await studioApi.render(project.id, loudness)
+      const result = await studioApi.render(project.id, loudness, project.ducking)
       setRenderResult(result)
       const loudnessText = typeof result.lufs === 'number' ? ` · ${result.lufs.toFixed(1)} LUFS` : ''
-      toast.success(`Mezcla lista: ${result.duration.toFixed(1)} s${loudnessText}`)
+      const duckText = result.ducking?.enabled ? ` · ducking ${result.ducking.amountDb} dB` : ''
+      toast.success(`Mezcla lista: ${result.duration.toFixed(1)} s${loudnessText}${duckText}`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo renderizar')
     } finally {
@@ -406,7 +416,7 @@ export default function StudioPage() {
     setPreflightOpen(true)
     setPreflightLoading(true)
     try {
-      const report = await studioApi.preflight(project.id, loudness)
+      const report = await studioApi.preflight(project.id, loudness, project.ducking)
       setPreflightReport(report)
     } catch (error) {
       setPreflightReport(null)
@@ -421,7 +431,7 @@ export default function StudioPage() {
     setPackageOpen(true)
     setPackageLoading(true)
     try {
-      const report = await studioApi.package(project.id, loudness, project.chapters)
+      const report = await studioApi.package(project.id, loudness, project.chapters, project.ducking)
       setPackageReport(report)
     } catch (error) {
       setPackageReport(null)
@@ -851,6 +861,7 @@ export default function StudioPage() {
             onUpdateChapter={updateChapter}
             onDeleteChapter={deleteChapter}
             onSeek={player.seek}
+            onUpdateDucking={updateDucking}
           />
         </div>
       ) : (

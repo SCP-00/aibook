@@ -128,6 +128,14 @@ class StudioClient:
     def preflight(self, project_id: str, loudness: str = "none") -> dict:
         return self._request("POST", f"/api/projects/{project_id}/preflight", {"loudness": loudness})
 
+    # ── ducking ───────────────────────────────────────────────────────────
+    def ducking(self, project_id: str) -> dict:
+        return self._request("GET", f"/api/projects/{project_id}/ducking")
+
+    def set_ducking(self, project_id: str, **settings) -> dict:
+        payload = {key: value for key, value in settings.items() if value is not None}
+        return self._request("PUT", f"/api/projects/{project_id}/ducking", payload)
+
     # ── chapters and package ──────────────────────────────────────────────
     def chapters(self, project_id: str) -> dict:
         return self._request("GET", f"/api/projects/{project_id}/chapters")

@@ -54,6 +54,22 @@ export interface StudioChapter {
   start: number
 }
 
+export interface DuckingSettings {
+  enabled: boolean
+  amountDb: number
+  attackMs: number
+  releaseMs: number
+  thresholdDb: number
+}
+
+export const DEFAULT_DUCKING: DuckingSettings = {
+  enabled: false,
+  amountDb: -12,
+  attackMs: 80,
+  releaseMs: 350,
+  thresholdDb: -35,
+}
+
 export interface StudioProject {
   id: string
   title: string
@@ -63,6 +79,7 @@ export interface StudioProject {
   tracks: StudioTrack[]
   clips: StudioClip[]
   chapters?: StudioChapter[]
+  ducking?: DuckingSettings
   createdAt: string
   updatedAt: string
 }
@@ -110,6 +127,7 @@ export interface RenderResult {
   peakDb?: number
   rmsDb?: number
   gainDb?: number
+  ducking?: DuckingSettings & { activeRatio?: number; minMusicGainDb?: number }
 }
 
 export interface LoudnessPreset {

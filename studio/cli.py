@@ -288,6 +288,35 @@ def cmd_preflight(args) -> None:
         print(f"  [{mark:<5}] {check.get('label')}: {check.get('value')} (objetivo: {check.get('target')})")
 
 
+def cmd_ducking(args) -> None:
+    fields = {}
+    if args.enable:
+        fields["enabled"] = True
+    if args.disable:
+        fields["enabled"] = False
+    if args.amount_db is not None:
+        fields["amountDb"] = args.amount_db
+    if args.attack_ms is not None:
+        fields["attackMs"] = args.attack_ms
+    if args.release_ms is not None:
+        fields["releaseMs"] = args.release_ms
+    if args.threshold_db is not None:
+        fields["thresholdDb"] = args.threshold_db
+    result = client.set_ducking(args.project, **fields) if fields else client.ducking(args.project)
+    if args.json:
+        emit(result, True)
+        return
+    data = result.get("ducking", {})
+    state = "activado" if data.get("enabled") else "desactivado"
+    print(f"Ducking de música: {state}")
+    print(
+        f"  Bajar: {abs(float(data.get('amountDb', 0))):.1f} dB · "
+        f"ataque {float(data.get('attackMs', 0)):.0f} ms · "
+        f"liberación {float(data.get('releaseMs', 0)):.0f} ms · "
+        f"umbral {float(data.get('thresholdDb', 0)):.0f} dB"
+    )
+
+
 def cmd_history(args) -> None:
     emit(client.history(args.project), args.json)
 
@@ -501,6 +530,17 @@ def build_parser() -> argparse.ArgumentParser:
                            choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
                            help="Preset de sonoridad para medir la mezcla")
     preflight.set_defaults(func=cmd_preflight)
+
+    ducking = sub.add_parser("ducking", parents=[common], help="Configura el ducking de música bajo la voz")
+    ducking.add_argument("project")
+    toggle = ducking.add_mutually_exclusive_group()
+    toggle.add_argument("--enable", action="store_true", help="Activa el ducking")
+    toggle.add_argument("--disable", action="store_true", help="Desactiva el ducking")
+    ducking.add_argument("--amount-db", type=float, help="Cuánto baja la música (dB, de -36 a 0)")
+    ducking.add_argument("--attack-ms", type=float, help="Tiempo de ataque en ms")
+    ducking.add_argument("--release-ms", type=float, help="Tiempo de liberación en ms")
+    ducking.add_argument("--threshold-db", type=float, help="Umbral de voz en dB")
+    ducking.set_defaults(func=cmd_ducking)
 
     history = sub.add_parser("history", parents=[common], help="Estado del historial de cambios")
     history.add_argument("project")

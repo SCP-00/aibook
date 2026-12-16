@@ -25,8 +25,12 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
       Paquete con `chapters.json`, M4B, MP3 completo con ID3 CHAP/CTOC y MP3
       por capítulo. Usa ffmpeg (`imageio-ffmpeg` si falta). API, CLI, MCP y UI.
       Marcadores manuales en la línea de tiempo (crear, mover, renombrar y eliminar).
-- [ ] **Ducking de música bajo la voz** — `studio/ducking.py`.
-      Baja la música cuando hay diálogo. Usa el pipeline de render.
+- [x] **Ducking de música bajo la voz** — `studio/ducking.py`.
+      Baja la música cuando hay diálogo. Usa el pipeline de render
+      (`render.py` separa voz y música y aplica ganancia con ataque y liberación).
+      Configuración por proyecto (`enabled`, `amountDb`, `attackMs`, `releaseMs`,
+      `thresholdDb`). API `/ducking`, CLI `ducking`, MCP `configure_ducking` y
+      controles en el inspector del proyecto.
 - [ ] **QA texto contra audio (WER)** — `studio/qa.py`.
       Detecta líneas truncadas o saltadas. Reintentos automáticos y mejores
       tomas.

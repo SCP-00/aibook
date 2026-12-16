@@ -1,7 +1,7 @@
-import { Bookmark, Copy, Mic2, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { Bookmark, Copy, Mic2, Music2, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
 import { formatTime } from '../audio'
-import type { StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
-import { ATTITUDES, LANGUAGES } from '../types'
+import type { DuckingSettings, StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
+import { ATTITUDES, DEFAULT_DUCKING, LANGUAGES } from '../types'
 
 interface InspectorProps {
   project: StudioProject
@@ -24,6 +24,7 @@ interface InspectorProps {
   onUpdateChapter: (chapterId: string, fields: Partial<StudioChapter>) => void
   onDeleteChapter: (chapterId: string) => void
   onSeek: (value: number) => void
+  onUpdateDucking: (fields: Partial<DuckingSettings>) => void
 }
 
 const inputClass =
@@ -74,6 +75,7 @@ export function Inspector({
   onUpdateChapter,
   onDeleteChapter,
   onSeek,
+  onUpdateDucking,
 }: InspectorProps) {
   if (clip) {
     const owner = clip.characterId ? project.characters.find((item) => item.id === clip.characterId) : null
@@ -489,6 +491,7 @@ export function Inspector({
 
   const total = project.clips.reduce((max, item) => Math.max(max, item.start + item.duration), 0)
   const ready = project.clips.filter((item) => item.status === 'ready').length
+  const ducking = { ...DEFAULT_DUCKING, ...(project.ducking ?? {}) }
   return (
     <aside className="flex w-[310px] shrink-0 flex-col border-l border-white/10 bg-[#0d1118]">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
@@ -508,6 +511,81 @@ export function Inspector({
               <p className="mt-0.5 text-lg font-semibold text-slate-100">{value}</p>
             </div>
           ))}
+        </div>
+        <div className="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+              <Music2 className="h-3.5 w-3.5 text-sky-400" /> Ducking de música
+            </span>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[10px] text-slate-300">
+              <input
+                type="checkbox"
+                checked={ducking.enabled}
+                onChange={(event) => onUpdateDucking({ enabled: event.target.checked })}
+                className="h-3.5 w-3.5 accent-sky-400"
+              />
+              {ducking.enabled ? 'Activo' : 'Inactivo'}
+            </label>
+          </div>
+          <p className="mb-2 text-[10px] leading-relaxed text-slate-400">
+            Baja la música cuando hay voz. Se aplica al renderizar.
+          </p>
+          <div className={`space-y-2 ${ducking.enabled ? '' : 'opacity-50'}`}>
+            <div>
+              <label className={labelClass}>Bajar música ({Math.abs(ducking.amountDb).toFixed(1)} dB)</label>
+              <input
+                type="range"
+                min={-24}
+                max={0}
+                step={0.5}
+                value={ducking.amountDb}
+                disabled={!ducking.enabled}
+                onChange={(event) => onUpdateDucking({ amountDb: Number(event.target.value) })}
+                className="w-full accent-sky-400"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={labelClass}>Ataque (ms)</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={2000}
+                  step={5}
+                  value={ducking.attackMs}
+                  disabled={!ducking.enabled}
+                  onChange={(event) => onUpdateDucking({ attackMs: Number(event.target.value) })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Liberación (ms)</label>
+                <input
+                  type="number"
+                  min={20}
+                  max={5000}
+                  step={10}
+                  value={ducking.releaseMs}
+                  disabled={!ducking.enabled}
+                  onChange={(event) => onUpdateDucking({ releaseMs: Number(event.target.value) })}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div>
+              <label className={labelClass}>Umbral de voz (dB)</label>
+              <input
+                type="number"
+                min={-70}
+                max={-10}
+                step={1}
+                value={ducking.thresholdDb}
+                disabled={!ducking.enabled}
+                onChange={(event) => onUpdateDucking({ thresholdDb: Number(event.target.value) })}
+                className={inputClass}
+              />
+            </div>
+          </div>
         </div>
         <div className="rounded-lg border border-white/5 bg-white/[0.02] p-2 text-[10px] leading-relaxed text-slate-400">
           <p className="mb-1 font-semibold text-slate-200">Cómo funciona</p>
