@@ -143,6 +143,17 @@ class StudioClient:
     def preflight(self, project_id: str, loudness: str = "none") -> dict:
         return self._request("POST", f"/api/projects/{project_id}/preflight", {"loudness": loudness})
 
+    # ── rerender and locks ────────────────────────────────────────────────
+    def rerender(self, project_id: str, preview: bool = True, include_pending: bool = False,
+                 clip_ids: Optional[list[str]] = None) -> dict:
+        payload: dict[str, Any] = {"preview": bool(preview), "includePending": bool(include_pending)}
+        if clip_ids:
+            payload["clipIds"] = clip_ids
+        return self._request("POST", f"/api/projects/{project_id}/rerender", payload)
+
+    def set_clip_lock(self, project_id: str, clip_id: str, locked: bool) -> dict:
+        return self.update_clip(project_id, clip_id, locked=bool(locked))
+
     # ── takes ─────────────────────────────────────────────────────────────
     def takes(self, project_id: str, clip_id: str) -> dict:
         return self._request("GET", f"/api/projects/{project_id}/clips/{clip_id}/takes")

@@ -77,6 +77,24 @@ $PY studio/cli.py chapters demo-fiesta-tech
 $PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
 ```
 
+## Regenerar líneas cambiadas y bloquear clips
+
+`studio/rerender.py` evita regenerar audio que no cambió:
+
+- Cada clip guarda `audioSignature` (hash de texto, voz, idioma, actitud, velocidad y semilla) al generar o reemplazar su audio.
+- Una línea está **cambiada** si su firma actual difiere de la guardada o si su estado es `stale`. Las líneas sin audio son **pendientes**.
+- `plan_rerender` devuelve objetivos, omitidos y costo estimado (clips, caracteres, palabras, segundos de audio y de generación).
+- Un clip con `locked: true` está protegido: no se regenera, no se edita, no se divide, no se elimina y no se le cambia la toma activa (la API responde 409).
+
+```bash
+$PY studio/cli.py rerender demo-fiesta-tech --preview
+$PY studio/cli.py rerender demo-fiesta-tech --include-pending
+$PY studio/cli.py lock-clip demo-fiesta-tech <clip_id>
+$PY studio/cli.py lock-clip demo-fiesta-tech <clip_id> --off
+```
+
+API: `POST /api/projects/{id}/rerender` con `{"preview": true}` o `{"preview": false, "includePending": false, "clipIds": [...]}`. En la interfaz se usa con el botón de regenerar de la barra superior (vista previa y costo) y el botón **Bloquear** del inspector del clip. MCP: `preview_rerender`, `rerender_changed`, `set_clip_lock`.
+
 ## Historial de tomas y A/B
 
 `studio/takes.py` guarda versiones de audio por línea:
@@ -183,7 +201,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `list_takes`, `save_take`, `use_take`, `delete_take`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `preview_rerender`, `rerender_changed`, `set_clip_lock`, `list_takes`, `save_take`, `use_take`, `delete_take`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 
@@ -201,4 +219,5 @@ Imprime una configuración lista con:
 - `importers/`: importación de libros EPUB/DOCX con capítulos, personajes y propuesta de elenco.
 - `qa.py`: QA texto contra audio (saltadas, truncadas, WER y reintentos con mejor toma).
 - `takes.py`: historial de tomas por línea, activación y comparación A/B.
+- `rerender.py`: regeneración de líneas cambiadas, bloqueo de clips y costo estimado.
 - `seed/`: proyecto demo y audio incluido.

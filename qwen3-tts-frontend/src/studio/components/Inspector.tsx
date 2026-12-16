@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bookmark, Copy, History, Mic2, Music2, Pause, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { Bookmark, Copy, History, Lock, LockOpen, Mic2, Music2, Pause, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
 import { audioUrl } from '../api'
 import { formatTime } from '../audio'
 import type { ClipTake, DuckingSettings, StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
@@ -134,9 +134,10 @@ function TakesPanel({ clip, takes, activeTakeId, onSave, onActivate, onDelete }:
                   {!active ? (
                     <button
                       type="button"
+                      disabled={Boolean(clip.locked)}
                       onClick={() => onActivate(clip.id, take.id)}
-                      className="ml-auto rounded border border-emerald-400/30 px-1.5 py-0.5 text-[9px] text-emerald-300 hover:bg-emerald-400/10"
-                      title="Fijar esta toma como audio del clip"
+                      className="ml-auto rounded border border-emerald-400/30 px-1.5 py-0.5 text-[9px] text-emerald-300 hover:bg-emerald-400/10 disabled:opacity-35"
+                      title={clip.locked ? 'Clip bloqueado' : 'Fijar esta toma como audio del clip'}
                     >
                       Usar
                     </button>
@@ -242,13 +243,32 @@ export function Inspector({
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
           <Mic2 className="h-3.5 w-3.5 text-sky-400" />
           <span className="text-[11px] font-semibold text-slate-200">Inspector del clip</span>
-          <span className="ml-auto rounded bg-white/5 px-1.5 py-0.5 text-[9px] uppercase text-slate-500">{clip.type}</span>
+          <button
+            type="button"
+            onClick={() => onUpdateClip(clip.id, { locked: !clip.locked })}
+            className={`ml-auto flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] ${
+              clip.locked
+                ? 'border-amber-400/40 bg-amber-400/15 text-amber-300'
+                : 'border-white/10 text-slate-400 hover:bg-white/5'
+            }`}
+            title={clip.locked ? 'Desbloquear clip' : 'Bloquear clip para proteger su audio'}
+          >
+            {clip.locked ? <Lock className="h-3 w-3" /> : <LockOpen className="h-3 w-3" />}
+            {clip.locked ? 'Bloqueado' : 'Bloquear'}
+          </button>
+          <span className="rounded bg-white/5 px-1.5 py-0.5 text-[9px] uppercase text-slate-500">{clip.type}</span>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          {clip.locked ? (
+            <p className="rounded-md border border-amber-400/30 bg-amber-400/10 p-2 text-[10px] text-amber-200">
+              Clip bloqueado: su audio está protegido. Desbloquéalo para editar o regenerar.
+            </p>
+          ) : null}
           <div>
             <label className={labelClass}>Texto</label>
             <textarea
               value={clip.text}
+              disabled={Boolean(clip.locked)}
               onChange={(event) => onUpdateClip(clip.id, { text: event.target.value })}
               rows={5}
               className={`${inputClass} resize-y leading-relaxed`}
@@ -426,11 +446,12 @@ export function Inspector({
           {clip.audio ? (
             <div className="flex items-center gap-2 rounded-md border border-white/5 bg-white/[0.02] px-2 py-1.5">
               <span className="truncate font-mono text-[9px] text-slate-500">{clip.audio}</span>
-              <label className="ml-auto flex cursor-pointer items-center gap-1 text-[9px] text-slate-400 hover:text-slate-200">
+              <label className={`ml-auto flex items-center gap-1 text-[9px] ${clip.locked ? 'cursor-not-allowed text-slate-600' : 'cursor-pointer text-slate-400 hover:text-slate-200'}`}>
                 <Upload className="h-3 w-3" /> Reemplazar
                 <input
                   type="file"
                   accept="audio/*"
+                  disabled={Boolean(clip.locked)}
                   className="hidden"
                   onChange={(event) => {
                     const file = event.target.files?.[0]
@@ -445,7 +466,7 @@ export function Inspector({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              disabled={generating || !clip.text.trim()}
+              disabled={generating || !clip.text.trim() || Boolean(clip.locked)}
               onClick={() => onGenerateClip(clip.id)}
               className="flex items-center justify-center gap-1.5 rounded-md bg-sky-500 px-2 py-1.5 text-[11px] font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -462,7 +483,7 @@ export function Inspector({
           </div>
           <button
             type="button"
-            disabled={playhead <= clip.start + 0.05 || playhead >= clip.start + clip.duration - 0.05}
+            disabled={Boolean(clip.locked) || playhead <= clip.start + 0.05 || playhead >= clip.start + clip.duration - 0.05}
             onClick={() => onSplitClip(clip.id, playhead)}
             className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
             title="Divide el clip en la posición del cursor (tecla S)"
@@ -481,15 +502,17 @@ export function Inspector({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              disabled={Boolean(clip.locked)}
               onClick={() => onDuplicateClip(clip)}
-              className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-400 hover:bg-white/5"
+              className="flex items-center justify-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-400 hover:bg-white/5 disabled:opacity-40"
             >
               <Copy className="h-3 w-3" /> Duplicar
             </button>
             <button
               type="button"
+              disabled={Boolean(clip.locked)}
               onClick={() => onDeleteClip(clip.id)}
-              className="flex items-center justify-center gap-1.5 rounded-md border border-rose-500/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-500/10"
+              className="flex items-center justify-center gap-1.5 rounded-md border border-rose-500/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-500/10 disabled:opacity-40"
             >
               <Trash2 className="h-3 w-3" /> Eliminar
             </button>

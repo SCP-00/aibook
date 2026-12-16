@@ -41,7 +41,7 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
 
 - [x] **Historial de tomas con comparación A/B** — `studio/takes.py`.
       Guardar tomas por línea, escuchar y fijar una.
-- [ ] **Regenerar solo líneas cambiadas y bloquear clips** — `studio/rerender.py`.
+- [x] **Regenerar solo líneas cambiadas y bloquear clips** — `studio/rerender.py`.
       Vista previa del costo y protección de líneas terminadas.
 - [ ] **Diccionario de pronunciación** — `studio/pronunciation.py`.
       Reglas por proyecto, alias y fonemas, importar/exportar lexicón.

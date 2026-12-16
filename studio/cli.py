@@ -315,6 +315,41 @@ def cmd_preflight(args) -> None:
         print(f"  [{mark:<5}] {check.get('label')}: {check.get('value')} (objetivo: {check.get('target')})")
 
 
+def cmd_rerender(args) -> None:
+    result = client.rerender(
+        args.project, preview=args.preview, include_pending=args.include_pending,
+        clip_ids=args.clip or None,
+    )
+    if args.json:
+        emit(result, True)
+        return
+    plan = result.get("plan") or {}
+    summary = plan.get("summary") or {}
+    print(f"Regenerar: {summary.get('toGenerate', 0)} clips · cambiadas {summary.get('changed', 0)} · "
+          f"pendientes {summary.get('pending', 0)} · bloqueadas {summary.get('locked', 0)} · "
+          f"sin cambios {summary.get('unchanged', 0)}")
+    print(f"Costo estimado: {summary.get('characters', 0)} caracteres, {summary.get('words', 0)} palabras, "
+          f"{summary.get('audioSeconds', 0)} s de audio, ~{summary.get('estimatedGenerationSeconds', 0)} s de generación")
+    for target in plan.get("targets", []):
+        print(f"  [REGENERAR] {target['clipId']}  {target['reason']}  {str(target.get('text') or '')[:60]}")
+    if not args.preview:
+        print(f"Generados: {result.get('generated', 0)}  Errores: {len(result.get('errors') or [])}")
+        for error in result.get("errors") or []:
+            print(f"  {error['clipId']}: {error['error']}")
+    else:
+        for item in plan.get("skipped", []):
+            if item.get("locked"):
+                print(f"  [BLOQUEADO] {item['clipId']}  {item['reason']}")
+
+
+def cmd_lock_clip(args) -> None:
+    clip = client.set_clip_lock(args.project, args.clip, not args.off)
+    if args.json:
+        emit(clip, True)
+        return
+    print(f"Clip {clip['id']}: {'bloqueado' if clip.get('locked') else 'desbloqueado'}")
+
+
 def cmd_takes(args) -> None:
     data = client.takes(args.project, args.clip)
     if args.json:
@@ -625,6 +660,19 @@ def build_parser() -> argparse.ArgumentParser:
                            choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
                            help="Preset de sonoridad para medir la mezcla")
     preflight.set_defaults(func=cmd_preflight)
+
+    rerender = sub.add_parser("rerender", parents=[common], help="Regenera solo las líneas cambiadas")
+    rerender.add_argument("project")
+    rerender.add_argument("--preview", action="store_true", help="Solo muestra el plan y el costo estimado")
+    rerender.add_argument("--include-pending", action="store_true", help="Incluye clips sin audio")
+    rerender.add_argument("--clip", action="append", help="ID de clip concreto (repetible)")
+    rerender.set_defaults(func=cmd_rerender)
+
+    lock_clip = sub.add_parser("lock-clip", parents=[common], help="Bloquea o desbloquea un clip")
+    lock_clip.add_argument("project")
+    lock_clip.add_argument("clip")
+    lock_clip.add_argument("--off", action="store_true", help="Desbloquea el clip")
+    lock_clip.set_defaults(func=cmd_lock_clip)
 
     takes = sub.add_parser("takes", parents=[common], help="Lista las tomas guardadas de un clip")
     takes.add_argument("project")

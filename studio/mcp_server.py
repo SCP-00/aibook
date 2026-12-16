@@ -223,6 +223,45 @@ TOOLS = [
         },
     },
     {
+        "name": "preview_rerender",
+        "description": "Muestra qué líneas cambiadas se regenerarían, cuáles están bloqueadas y el costo estimado.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "include_pending": {"type": "boolean", "default": False},
+                "clip_ids": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "rerender_changed",
+        "description": "Regenera solo las líneas cambiadas (o sin audio si include_pending=true). Salta los clips bloqueados.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "include_pending": {"type": "boolean", "default": False},
+                "clip_ids": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "set_clip_lock",
+        "description": "Bloquea o desbloquea un clip para proteger su audio de cambios y regeneraciones.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "clip_id": {"type": "string"},
+                "locked": {"type": "boolean", "default": True},
+            },
+            "required": ["project_id", "clip_id"],
+        },
+    },
+    {
         "name": "list_takes",
         "description": "Lista las tomas guardadas de un clip (audio, voz, duración, fecha) e indica la activa.",
         "inputSchema": {
@@ -528,6 +567,18 @@ def call_tool(name: str, args: dict) -> dict:
         if fields:
             return tool_result(client.set_ducking(args["project_id"], **fields))
         return tool_result(client.ducking(args["project_id"]))
+    if name == "preview_rerender":
+        return tool_result(client.rerender(
+            args["project_id"], True, bool(args.get("include_pending", False)), args.get("clip_ids"),
+        ))
+    if name == "rerender_changed":
+        return tool_result(client.rerender(
+            args["project_id"], False, bool(args.get("include_pending", False)), args.get("clip_ids"),
+        ))
+    if name == "set_clip_lock":
+        return tool_result(client.set_clip_lock(
+            args["project_id"], args["clip_id"], bool(args.get("locked", True)),
+        ))
     if name == "list_takes":
         return tool_result(client.takes(args["project_id"], args["clip_id"]))
     if name == "save_take":

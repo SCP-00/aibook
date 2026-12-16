@@ -46,6 +46,8 @@ export interface StudioClip {
   status: ClipStatus
   error?: string | null
   generatedAt?: string
+  locked?: boolean
+  audioSignature?: string
 }
 
 export interface StudioChapter {
@@ -208,6 +210,51 @@ export interface PreflightReport {
   checks: PreflightCheck[]
   metrics: PreflightMetrics
   render?: RenderResult
+}
+
+export interface RerenderTarget {
+  clipId: string
+  text: string
+  reason: string
+  kind: 'changed' | 'pending'
+  duration: number
+  characters: number
+  words: number
+}
+
+export interface RerenderSkipped {
+  clipId: string
+  text: string
+  reason: string
+  locked: boolean
+}
+
+export interface RerenderPlan {
+  projectId: string
+  includePending: boolean
+  targets: RerenderTarget[]
+  skipped: RerenderSkipped[]
+  summary: {
+    total: number
+    changed: number
+    pending: number
+    unchanged: number
+    locked: number
+    toGenerate: number
+    characters: number
+    words: number
+    audioSeconds: number
+    estimatedGenerationSeconds: number
+  }
+}
+
+export interface RerenderResult {
+  projectId: string
+  plan: RerenderPlan
+  generated?: number
+  errors?: { clipId: string; error: string }[]
+  results?: { clipId: string; status: string }[]
+  project?: StudioProject
 }
 
 export interface ClipTake {

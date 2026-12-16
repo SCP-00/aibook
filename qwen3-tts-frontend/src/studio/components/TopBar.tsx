@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, Download, FileJson, FileText, ListChecks, Loader2, Package, Plus, Redo2, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { AudioLines, ChevronDown, Download, FileJson, FileText, ListChecks, Loader2, Package, Plus, Redo2, RefreshCw, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { audioUrl, subtitlesUrl } from '../api'
 import type { LoudnessPreset, RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
 
@@ -25,6 +25,7 @@ interface TopBarProps {
   onLoudness: (value: string) => void
   onPreflight: () => void
   onQa: () => void
+  onRerender: () => void
   onPackage: () => void
 }
 
@@ -51,6 +52,7 @@ export function TopBar({
   onLoudness,
   onPreflight,
   onQa,
+  onRerender,
   onPackage,
 }: TopBarProps) {
   return (
@@ -175,6 +177,16 @@ export function TopBar({
           >
             <FileText className="h-3.5 w-3.5" /> SRT
           </a>
+        ) : null}
+        {project ? (
+          <button
+            type="button"
+            onClick={onRerender}
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/5"
+            title="Regenerar solo líneas cambiadas"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
         ) : null}
         {project ? (
           <button

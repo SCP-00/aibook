@@ -45,6 +45,7 @@ try:
         preflight as preflight_module,
         qa as qa_module,
         render as render_module,
+        rerender as rerender_module,
         takes as takes_module,
     )
 except ImportError:  # running as a script from studio/
@@ -57,6 +58,7 @@ except ImportError:  # running as a script from studio/
     import preflight as preflight_module
     import qa as qa_module
     import render as render_module
+    import rerender as rerender_module
     import takes as takes_module
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -644,6 +646,7 @@ async def add_clip(project_id: str, payload: dict = Body(...)) -> dict:
         "peaks": [],
         "status": "idle",
         "error": None,
+        "locked": False,
     }
     project["clips"].append(clip)
     save_project(project)
@@ -654,14 +657,19 @@ async def add_clip(project_id: str, payload: dict = Body(...)) -> dict:
 async def update_clip(project_id: str, clip_id: str, payload: dict = Body(...)) -> dict:
     project = load_project(project_id)
     clip = find_clip(project, clip_id)
+    if clip.get("locked") and any(key != "locked" for key in payload):
+        raise HTTPException(409, "El clip está bloqueado; desbloquéalo para editarlo")
     audio_fields = {"text", "voice", "language", "speed", "seed", "attitude"}
     invalidate = False
     for key in ("text", "voice", "language", "attitude", "speed", "seed", "start", "trimStart",
                 "trimEnd", "sourceDuration", "volume", "fadeIn", "fadeOut", "trackId",
-                "characterId", "type"):
+                "characterId", "type", "locked"):
         if key not in payload:
             continue
         value = payload[key]
+        if key == "locked":
+            clip["locked"] = bool(value)
+            continue
         if key in ("start", "trimStart", "trimEnd", "sourceDuration", "volume", "fadeIn", "fadeOut"):
             value = float(value)
         if key == "speed":
@@ -696,6 +704,8 @@ async def update_clip(project_id: str, clip_id: str, payload: dict = Body(...)) 
 async def delete_clip(project_id: str, clip_id: str) -> None:
     project = load_project(project_id)
     clip = find_clip(project, clip_id)
+    if clip.get("locked"):
+        raise HTTPException(409, "El clip está bloqueado; desbloquéalo para eliminarlo")
     project["clips"] = [c for c in project["clips"] if c.get("id") != clip_id]
     save_project(project)
     if clip.get("audio") and not audio_in_use(clip["audio"]):
@@ -731,6 +741,8 @@ async def save_take(project_id: str, clip_id: str, payload: dict = Body(default=
 async def activate_take(project_id: str, clip_id: str, take_id: str) -> dict:
     project = load_project(project_id)
     clip = find_clip(project, clip_id)
+    if clip.get("locked"):
+        raise HTTPException(409, "El clip está bloqueado; desbloquéalo para cambiar la toma")
     take = take_store.set_active(project_id, clip_id, take_id)
     if not take:
         raise HTTPException(404, "Toma no encontrada")
@@ -738,6 +750,7 @@ async def activate_take(project_id: str, clip_id: str, take_id: str) -> dict:
     clip["status"] = "ready"
     clip["error"] = None
     clip["generatedAt"] = take.get("createdAt") or clip.get("generatedAt")
+    clip["audioSignature"] = rerender_module.clip_signature(clip)
     save_project(project)
     return {"clip": clip, **take_store.list(project_id, clip_id)}
 
@@ -761,6 +774,8 @@ async def delete_take(project_id: str, clip_id: str, take_id: str) -> None:
 async def generate_clip(project_id: str, clip_id: str) -> dict:
     project = load_project(project_id)
     clip = find_clip(project, clip_id)
+    if clip.get("locked"):
+        raise HTTPException(409, "El clip está bloqueado; desbloquéalo para regenerarlo")
     text = str(clip.get("text") or "").strip()
     if not text:
         raise HTTPException(400, "El clip no tiene texto")
@@ -808,6 +823,7 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
             "status": "ready",
             "error": None,
             "generatedAt": now_iso(),
+            "audioSignature": rerender_module.clip_signature(clip),
         })
         if before_take and not take_store.active_id(project_id, clip_id):
             take_store.set_active(project_id, clip_id, before_take["id"])
@@ -886,7 +902,9 @@ async def upload_audio(
         "peaks": peaks_of(data),
         "status": "ready",
         "error": None,
+        "locked": False,
     }
+    clip["audioSignature"] = rerender_module.clip_signature(clip)
     project["clips"].append(clip)
     save_project(project)
     return clip
@@ -933,6 +951,8 @@ async def export_subtitles(project_id: str, format: str = Query("srt")) -> Respo
 async def split_clip(project_id: str, clip_id: str, payload: dict = Body(...)) -> dict:
     project = load_project(project_id)
     clip = find_clip(project, clip_id)
+    if clip.get("locked"):
+        raise HTTPException(409, "El clip está bloqueado; desbloquéalo para dividirlo")
     if "at" not in payload:
         raise HTTPException(400, "Falta el segundo de corte 'at'")
     at = float(payload["at"])
@@ -1078,6 +1098,43 @@ async def get_audio(filename: str) -> FileResponse:
         if path.exists():
             return FileResponse(path, media_type=media_type, filename=name)
     raise HTTPException(404, "Audio no encontrado")
+
+
+@app.post("/api/projects/{project_id}/rerender")
+async def rerender_project_endpoint(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    payload = payload if isinstance(payload, dict) else {}
+    include_pending = bool(payload.get("includePending", False))
+    clip_ids = payload.get("clipIds") if isinstance(payload.get("clipIds"), list) else None
+    plan = rerender_module.plan_rerender(project, include_pending, clip_ids)
+    if payload.get("preview", True):
+        return {"projectId": project_id, "plan": plan}
+    generated = 0
+    errors: list[dict] = []
+    results: list[dict] = []
+    for target in plan["targets"]:
+        clip_id = target["clipId"]
+        current = load_project(project_id)
+        clip = next((c for c in current["clips"] if c.get("id") == clip_id), None)
+        if not clip or clip.get("locked"):
+            results.append({"clipId": clip_id, "status": "skipped"})
+            continue
+        result = await generate_clip(project_id, clip_id)
+        if result.get("status") == "ready":
+            generated += 1
+            results.append({"clipId": clip_id, "status": "ready"})
+        else:
+            errors.append({"clipId": clip_id, "error": result.get("error")})
+            results.append({"clipId": clip_id, "status": result.get("status") or "error"})
+    project = load_project(project_id)
+    return {
+        "projectId": project_id,
+        "plan": plan,
+        "generated": generated,
+        "errors": errors,
+        "results": results,
+        "project": project,
+    }
 
 
 @app.post("/api/projects/{project_id}/qa")

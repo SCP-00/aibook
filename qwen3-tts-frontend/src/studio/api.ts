@@ -13,6 +13,7 @@ import type {
   DuckingSettings,
   Chapter,
   QAResult,
+  RerenderResult,
   TakesResponse,
 } from './types'
 
@@ -138,6 +139,15 @@ export const studioApi = {
     request<{ projectId: string; ducking: DuckingSettings }>(`/api/projects/${projectId}/ducking`, {
       method: 'PUT',
       body: JSON.stringify(settings),
+    }),
+  rerender: (projectId: string, options: { preview?: boolean; includePending?: boolean; clipIds?: string[] }) =>
+    request<RerenderResult>(`/api/projects/${projectId}/rerender`, {
+      method: 'POST',
+      body: JSON.stringify({
+        preview: options.preview ?? true,
+        includePending: options.includePending ?? false,
+        ...(options.clipIds ? { clipIds: options.clipIds } : {}),
+      }),
     }),
   takes: (projectId: string, clipId: string) =>
     request<TakesResponse>(`/api/projects/${projectId}/clips/${clipId}/takes`),

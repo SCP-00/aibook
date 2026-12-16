@@ -10,6 +10,7 @@ import { LeftPanel } from './components/LeftPanel'
 import { PackageModal } from './components/PackageModal'
 import { PreflightModal } from './components/PreflightModal'
 import { QAModal } from './components/QAModal'
+import { RerenderModal } from './components/RerenderModal'
 import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
 import { DEFAULT_DUCKING } from './types'
@@ -21,6 +22,8 @@ import type {
   QAReport,
   QARetry,
   RenderResult,
+  RerenderPlan,
+  RerenderResult,
   StudioChapter,
   StudioCharacter,
   StudioClip,
@@ -82,6 +85,11 @@ export default function StudioPage() {
   const [qaLoading, setQaLoading] = useState(false)
   const [qaReport, setQaReport] = useState<QAReport | null>(null)
   const [qaRetries, setQaRetries] = useState<QARetry[]>([])
+  const [rerenderOpen, setRerenderOpen] = useState(false)
+  const [rerenderLoading, setRerenderLoading] = useState(false)
+  const [rerenderPlan, setRerenderPlan] = useState<RerenderPlan | null>(null)
+  const [rerenderResult, setRerenderResult] = useState<RerenderResult | null>(null)
+  const [rerenderPending, setRerenderPending] = useState(false)
   const [packageOpen, setPackageOpen] = useState(false)
   const [packageLoading, setPackageLoading] = useState(false)
   const [packageReport, setPackageReport] = useState<PackageReport | null>(null)
@@ -456,6 +464,32 @@ export default function StudioPage() {
       setPreflightLoading(false)
     }
   }, [loudness, project])
+
+  const runRerender = useCallback(async (preview: boolean, includePending = rerenderPending) => {
+    if (!project) return
+    setRerenderOpen(true)
+    setRerenderLoading(true)
+    if (preview) setRerenderResult(null)
+    try {
+      const result = await studioApi.rerender(project.id, { preview, includePending })
+      setRerenderPlan(result.plan)
+      if (!preview) {
+        setRerenderResult(result)
+        if (result.project) {
+          readyRef.current = true
+          setProject(result.project)
+        }
+        setTakesVersion((value) => value + 1)
+        const errors = result.errors?.length ?? 0
+        toast.success(`Regeneradas ${result.generated ?? 0} líneas${errors ? ` · ${errors} errores` : ''}`)
+      }
+    } catch (error) {
+      if (preview) setRerenderPlan(null)
+      toast.error(error instanceof Error ? error.message : 'No se pudo regenerar')
+    } finally {
+      setRerenderLoading(false)
+    }
+  }, [project, rerenderPending])
 
   const runQa = useCallback(async (retry = false) => {
     if (!project) return
@@ -867,6 +901,7 @@ export default function StudioPage() {
         onLoudness={setLoudness}
         onPreflight={() => void runPreflight()}
         onQa={() => void runQa()}
+        onRerender={() => void runRerender(true)}
         onPackage={() => void runPackage()}
       />
 
@@ -1038,6 +1073,21 @@ export default function StudioPage() {
         <span>{player.total.toFixed(1)} s</span>
         <span className="ml-auto font-mono">CLI: python studio/cli.py show {project?.id ?? '<id>'}</span>
       </footer>
+
+      <RerenderModal
+        open={rerenderOpen}
+        loading={rerenderLoading}
+        plan={rerenderPlan}
+        result={rerenderResult}
+        includePending={rerenderPending}
+        onTogglePending={(value) => {
+          setRerenderPending(value)
+          void runRerender(true, value)
+        }}
+        onPreview={() => void runRerender(true)}
+        onRun={() => void runRerender(false)}
+        onClose={() => setRerenderOpen(false)}
+      />
 
       <QAModal
         open={qaOpen}
