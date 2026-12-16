@@ -71,6 +71,20 @@ TOOLS = [
         },
     },
     {
+        "name": "import_book",
+        "description": "Importa un archivo EPUB o DOCX: detecta capítulos y personajes, propone elenco con voces ZONOS y crea el proyecto. Con preview=true solo devuelve el análisis.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Ruta local al archivo .epub o .docx"},
+                "title": {"type": "string"},
+                "language": {"type": "string"},
+                "preview": {"type": "boolean", "default": False},
+            },
+            "required": ["path"],
+        },
+    },
+    {
         "name": "add_character",
         "description": "Añade un personaje con voz, idioma, actitud y velocidad.",
         "inputSchema": {
@@ -375,6 +389,10 @@ def call_tool(name: str, args: dict) -> dict:
         return tool_result(client.create_project(args["title"], args.get("language", "es"), args.get("description", "")))
     if name == "import_script":
         return tool_result(client.import_script(args["script"], args.get("title")))
+    if name == "import_book":
+        return tool_result(client.import_book(
+            args["path"], args.get("title"), args.get("language"), bool(args.get("preview", False)),
+        ))
     if name == "add_character":
         fields = {key: args[key] for key in ("name", "voice", "language", "attitude", "speed", "color", "notes") if key in args}
         return tool_result(client.add_character(args["project_id"], **fields))

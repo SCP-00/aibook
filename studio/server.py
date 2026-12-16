@@ -32,7 +32,7 @@ import httpx
 import numpy as np
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 try:
     from . import (
@@ -40,6 +40,7 @@ try:
         chapters as chapters_module,
         ducking as ducking_module,
         history as project_history_module,
+        importers as importers_module,
         loudness as loudness_module,
         preflight as preflight_module,
         render as render_module,
@@ -49,6 +50,7 @@ except ImportError:  # running as a script from studio/
     import chapters as chapters_module
     import ducking as ducking_module
     import history as project_history_module
+    import importers as importers_module
     import loudness as loudness_module
     import preflight as preflight_module
     import render as render_module
@@ -1003,6 +1005,90 @@ async def get_audio(filename: str) -> FileResponse:
         if path.exists():
             return FileResponse(path, media_type=media_type, filename=name)
     raise HTTPException(404, "Audio no encontrado")
+
+
+@app.post("/api/projects/import-book", status_code=201)
+async def import_book_endpoint(
+    request: Request,
+    filename: str = Query(...),
+    title: Optional[str] = Query(None),
+    language: Optional[str] = Query(None),
+    preview: bool = Query(False),
+) -> dict:
+    """Import an EPUB or DOCX file: chapters, characters, proposed cast and lines."""
+    raw = await request.body()
+    if not raw:
+        raise HTTPException(400, "Archivo vacío")
+    if len(raw) > 60 * 1024 * 1024:
+        raise HTTPException(400, "Archivo demasiado grande (máximo 60 MB)")
+    name = Path(filename).name
+    if Path(name).suffix.lower() not in importers_module.SUPPORTED_EXTENSIONS:
+        raise HTTPException(400, "Formato no soportado: usa .epub o .docx")
+    try:
+        data = importers_module.import_book(
+            raw, name, language=language, voice_names=FALLBACK_VOICES, title=title,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if preview:
+        return JSONResponse(data, status_code=200)
+    project = new_project(
+        data["title"], data["language"], f"Importado desde {data['format'].upper()}",
+    )
+    character_ids: dict[str, str] = {}
+    for index, item in enumerate(data["characters"]):
+        character = {
+            "id": new_id("char"),
+            "name": item["name"],
+            "voice": item["voice"],
+            "language": item.get("language") or data["language"],
+            "attitude": item.get("attitude") or "neutral",
+            "speed": float(item.get("speed") or 1.0),
+            "color": COLORS[index % len(COLORS)],
+            "notes": item.get("notes") or "",
+        }
+        project["characters"].append(character)
+        character_ids[item["name"]] = character["id"]
+    for item in data["clips"]:
+        character_id = character_ids.get(item.get("character"))
+        character = find_character(project, character_id)
+        project["clips"].append({
+            "id": new_id("clip"),
+            "trackId": "track_voice",
+            "type": item.get("type") or "narration",
+            "characterId": character_id,
+            "text": item["text"],
+            "voice": (character or {}).get("voice"),
+            "language": item.get("language") or data["language"],
+            "attitude": item.get("attitude") or "neutral",
+            "speed": float(item.get("speed") or 1.0),
+            "seed": 42,
+            "start": float(item.get("start") or 0.0),
+            "sourceDuration": float(item.get("sourceDuration") or item.get("duration") or 1.2),
+            "trimStart": 0.0,
+            "trimEnd": 0.0,
+            "duration": float(item.get("duration") or 1.2),
+            "volume": float(item.get("volume") if item.get("volume") is not None else 1.0),
+            "fadeIn": 0.0,
+            "fadeOut": 0.0,
+            "audio": None,
+            "peaks": [],
+            "status": "idle",
+            "error": None,
+        })
+    project["chapters"] = [
+        {"id": new_id("chap"), "title": chapter["title"], "start": float(chapter["start"])}
+        for chapter in data["chapters"]
+    ]
+    saved = save_project(project)
+    return {
+        **saved,
+        "import": {
+            "format": data["format"],
+            "stats": data["stats"],
+            "warnings": data["warnings"],
+        },
+    }
 
 
 @app.post("/api/projects/import-script", status_code=201)

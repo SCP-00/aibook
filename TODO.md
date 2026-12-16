@@ -34,7 +34,7 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
 - [ ] **QA texto contra audio (WER)** — `studio/qa.py`.
       Detecta líneas truncadas o saltadas. Reintentos automáticos y mejores
       tomas.
-- [ ] **Importar EPUB/DOCX con capítulos y reparto** — `studio/importers/`.
+- [x] **Importar EPUB/DOCX con capítulos y reparto** — `studio/importers/`.
       Detecta capítulos y personajes. Propone elenco.
 
 ## Fase 2 — Flujos de trabajo

@@ -70,6 +70,12 @@ export const DEFAULT_DUCKING: DuckingSettings = {
   thresholdDb: -35,
 }
 
+export interface BookImportInfo {
+  format: string
+  stats: { chapters: number; characters: number; lines: number; words: number }
+  warnings: string[]
+}
+
 export interface StudioProject {
   id: string
   title: string
@@ -80,6 +86,7 @@ export interface StudioProject {
   clips: StudioClip[]
   chapters?: StudioChapter[]
   ducking?: DuckingSettings
+  import?: BookImportInfo
   createdAt: string
   updatedAt: string
 }

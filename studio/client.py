@@ -82,6 +82,21 @@ class StudioClient:
     def import_script(self, script: dict, title: Optional[str] = None) -> dict:
         return self._request("POST", "/api/projects/import-script", {"script": script, "title": title})
 
+    def import_book(self, path: str, title: Optional[str] = None, language: Optional[str] = None,
+                    preview: bool = False) -> dict:
+        file_path = Path(path)
+        query = urllib.parse.urlencode({
+            "filename": file_path.name,
+            **({} if title is None else {"title": title}),
+            **({} if language is None else {"language": language}),
+            **({} if not preview else {"preview": "true"}),
+        })
+        return self._request(
+            "POST", f"/api/projects/import-book?{query}",
+            raw=file_path.read_bytes(),
+            headers={"Content-Type": "application/octet-stream"},
+        )
+
     # ── characters ────────────────────────────────────────────────────────
     def add_character(self, project_id: str, **fields) -> dict:
         return self._request("POST", f"/api/projects/{project_id}/characters", fields)

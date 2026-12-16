@@ -38,7 +38,7 @@ La API guarda proyectos en `studio/data/projects`, audios en `studio/data/audio`
 - **Guion**: lista de líneas con tiempos y estado.
 - **Personajes**: reparto con voz, idioma, actitud, velocidad y color.
 - **Banco de voces**: las 27 voces ZONOS con idioma, género y estilo.
-- **Importar**: guion JSON estilo Wattpad (`titulo`, `personajes`, `lineas`, `fondo`).
+- **Importar**: guion JSON estilo Wattpad (`titulo`, `personajes`, `lineas`, `fondo`) o libro EPUB/DOCX con capítulos, personajes y elenco propuesto.
 - **Generar pendientes**: pide a ZONOS3 todas las líneas sin audio.
 - **Renderizar WAV**: mezcla todas las pistas con recortes, volumen y fundidos.
 - **Exportar SRT**: descarga los diálogos como subtítulos `SRT` (o `VTT` por API/CLI).
@@ -85,6 +85,21 @@ $PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
 python studio/preflight.py export.wav
 ```
 
+## Importar EPUB o DOCX
+
+`studio/importers/` lee libros sin dependencias externas:
+
+- `epub.py`: lee el spine y el índice (nav o NCX). Cada documento del spine es un capítulo; si hay un solo documento, divide por encabezados.
+- `docx.py`: lee `word/document.xml`. Divide por estilos de título (`Heading1`, `Título 1`) o por títulos tipo `Capítulo N`.
+- `cast.py`: separa narración y diálogo (comillas, rayas `—` y líneas `NOMBRE: texto`). Atribuye cada diálogo con verbos de habla (`dijo`, `preguntó`, `respondió`…) y detecta los personajes. Propone un elenco: un narrador y una voz ZONOS por personaje, con idioma y voces distintas cuando hay suficientes.
+
+```bash
+$PY studio/cli.py import-book novela.epub --preview
+$PY studio/cli.py import-book novela.docx --language es
+```
+
+La API es `POST /api/projects/import-book?filename=libro.epub` (cuerpo binario; `preview=true` solo analiza). Crea el proyecto con los capítulos como marcadores manuales y las líneas listas para revisar y generar.
+
 ## CLI para agentes
 
 ```bash
@@ -106,6 +121,7 @@ $PY studio/cli.py chapters demo-fiesta-tech
 $PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
 $PY studio/cli.py preflight demo-fiesta-tech --loudness audiobook-acx
 $PY studio/cli.py ducking demo-fiesta-tech --enable --amount-db -12
+$PY studio/cli.py import-book novela.epub --preview
 $PY studio/cli.py history demo-fiesta-tech
 $PY studio/cli.py undo demo-fiesta-tech
 $PY studio/cli.py redo demo-fiesta-tech
@@ -132,7 +148,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 
@@ -147,4 +163,5 @@ Imprime una configuración lista con:
 - `cli.py`: interfaz de línea de comandos.
 - `mcp_server.py`: servidor MCP por stdio.
 - `build_demo.py`: regenera el proyecto demo desde los segmentos reales.
+- `importers/`: importación de libros EPUB/DOCX con capítulos, personajes y propuesta de elenco.
 - `seed/`: proyecto demo y audio incluido.

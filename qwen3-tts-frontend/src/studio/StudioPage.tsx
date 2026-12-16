@@ -60,6 +60,7 @@ export default function StudioPage() {
   const [renderResult, setRenderResult] = useState<RenderResult | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [importText, setImportText] = useState('')
+  const [bookFile, setBookFile] = useState<File | null>(null)
   const [importing, setImporting] = useState(false)
   const [loading, setLoading] = useState(true)
   const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
@@ -653,6 +654,35 @@ export default function StudioPage() {
     }
   }, [importText, refreshProjects])
 
+  const importBookFile = useCallback(async () => {
+    if (!bookFile) return
+    setImporting(true)
+    try {
+      const created = await studioApi.importBook(bookFile)
+      readyRef.current = true
+      setProject(created)
+      setSelectedClipId(created.clips[0]?.id ?? null)
+      setSelectedCharacterId(created.characters[0]?.id ?? null)
+      setSelectedChapterId(null)
+      setRenderResult(null)
+      setImportOpen(false)
+      setBookFile(null)
+      await refreshProjects()
+      const stats = created.import?.stats
+      if (stats) {
+        toast.success(
+          `Libro importado: ${stats.chapters} capítulos, ${stats.characters} personajes, ${stats.lines} líneas. Revisa el elenco propuesto.`,
+        )
+      } else {
+        toast.success('Libro importado. Revisa el elenco propuesto.')
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo importar el libro')
+    } finally {
+      setImporting(false)
+    }
+  }, [bookFile, refreshProjects])
+
   const previewClip = useCallback((clip: StudioClip) => {
     player.seek(clip.start)
     void player.play(clip.start)
@@ -925,7 +955,7 @@ export default function StudioPage() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-2 flex items-center">
-              <h2 className="text-sm font-semibold">Importar guion JSON</h2>
+              <h2 className="text-sm font-semibold">Importar guion o libro</h2>
               <button
                 type="button"
                 onClick={() => setImportOpen(false)}
@@ -934,9 +964,31 @@ export default function StudioPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+            <div className="mb-3 rounded-md border border-white/10 bg-white/[0.02] p-2">
+              <p className="text-[11px] font-medium text-slate-300">EPUB o DOCX</p>
+              <p className="mb-2 text-[10px] text-slate-500">
+                Detecta capítulos y personajes, propone el elenco con voces ZONOS y crea el proyecto.
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="file"
+                  accept=".epub,.docx"
+                  onChange={(event) => setBookFile(event.target.files?.[0] ?? null)}
+                  className="min-w-0 flex-1 text-[11px] text-slate-400 file:mr-2 file:rounded-md file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-[11px] file:text-slate-200"
+                />
+                <button
+                  type="button"
+                  disabled={importing || !bookFile}
+                  onClick={() => void importBookFile()}
+                  className="flex shrink-0 items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
+                >
+                  {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                  Importar libro
+                </button>
+              </div>
+            </div>
             <p className="mb-2 text-[11px] text-slate-500">
-              Formato Wattpad: <code>titulo</code>, <code>personajes</code>, <code>lineas</code> y <code>fondo</code>.
-              Los tiempos se estiman; después puedes generar y ajustar.
+              O pega un guion JSON estilo Wattpad: <code>titulo</code>, <code>personajes</code>, <code>lineas</code> y <code>fondo</code>.
             </p>
             <textarea
               value={importText}
@@ -960,7 +1012,7 @@ export default function StudioPage() {
                 className="flex items-center gap-1.5 rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
               >
                 {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                Importar
+                Importar JSON
               </button>
             </div>
           </div>

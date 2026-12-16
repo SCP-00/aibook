@@ -119,6 +119,33 @@ def cmd_import(args) -> None:
     emit(client.import_script(script, args.title), args.json)
 
 
+def cmd_import_book(args) -> None:
+    result = client.import_book(args.file, args.title, args.language, args.preview)
+    if args.json:
+        emit(result, True)
+        return
+    if args.preview:
+        print(f"Libro: {result['title']}  ({result['format'].upper()}, idioma {result['language']})")
+        print(f"Capítulos: {len(result['chapters'])}  Líneas: {len(result['clips'])}  Palabras: {result['stats']['words']}")
+        print("Capítulos:")
+        for chapter in result["chapters"]:
+            print(f"  {chapter['start']:>8.2f}s  {chapter['title']}")
+        print("Elenco propuesto:")
+        for character in result["characters"]:
+            tag = " (narrador)" if character.get("narrator") else ""
+            print(f"  {character['name']:<20} {character['voice']}  {character.get('lines', 0)} líneas{tag}")
+        for warning in result.get("warnings") or []:
+            print(f"  AVISO: {warning}")
+        return
+    print(f"Proyecto: {result['id']}  {result['title']}  ({len(result['clips'])} clips, {len(result['characters'])} personajes)")
+    info = result.get("import") or {}
+    print(f"Capítulos: {len(result.get('chapters') or [])}  Formato: {(info.get('format') or '').upper()}")
+    for character in result.get("characters", []):
+        print(f"  {character['name']:<20} {character.get('voice')}")
+    for warning in info.get("warnings") or []:
+        print(f"  AVISO: {warning}")
+
+
 def cmd_characters(args) -> None:
     project = client.project(args.project)
     characters = project.get("characters", [])
@@ -408,6 +435,13 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("file")
     imp.add_argument("--title")
     imp.set_defaults(func=cmd_import)
+
+    imp_book = sub.add_parser("import-book", parents=[common], help="Importa un EPUB o DOCX con capítulos y reparto")
+    imp_book.add_argument("file")
+    imp_book.add_argument("--title")
+    imp_book.add_argument("--language")
+    imp_book.add_argument("--preview", action="store_true", help="Solo analiza: muestra capítulos y elenco propuesto")
+    imp_book.set_defaults(func=cmd_import_book)
 
     characters = sub.add_parser("characters", parents=[common], help="Lista personajes")
     characters.add_argument("project")

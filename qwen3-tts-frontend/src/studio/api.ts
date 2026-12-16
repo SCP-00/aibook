@@ -60,6 +60,15 @@ export const studioApi = {
       method: 'POST',
       body: JSON.stringify({ script, title }),
     }),
+  importBook: (file: File, title?: string) => {
+    const query = new URLSearchParams({ filename: file.name })
+    if (title) query.set('title', title)
+    return request<StudioProject>(`/api/projects/import-book?${query.toString()}`, {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    })
+  },
   addCharacter: (projectId: string, fields: Record<string, unknown>) =>
     request(`/api/projects/${projectId}/characters`, { method: 'POST', body: JSON.stringify(fields) }),
   updateCharacter: (projectId: string, characterId: string, fields: Record<string, unknown>) =>

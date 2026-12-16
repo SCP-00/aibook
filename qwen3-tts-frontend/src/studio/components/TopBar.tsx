@@ -91,7 +91,7 @@ export function TopBar({
           type="button"
           onClick={onImport}
           className="flex h-8 items-center gap-1 rounded-md border border-white/10 px-2 text-[11px] text-slate-300 hover:bg-white/5"
-          title="Importar guion JSON"
+          title="Importar guion JSON o libro EPUB/DOCX"
         >
           <FileJson className="h-3.5 w-3.5" /> Importar
         </button>
