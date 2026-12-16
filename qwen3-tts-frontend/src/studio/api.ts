@@ -1,4 +1,5 @@
 import type {
+  PreflightReport,
   RenderResult,
   StudioClip,
   StudioHealth,
@@ -100,6 +101,11 @@ export const studioApi = {
       `/api/projects/${projectId}/clips/${clipId}/transfer`,
       { method: 'POST', body: JSON.stringify({ targetProjectId, mode }) },
     ),
+  preflight: (projectId: string, loudness = 'none') =>
+    request<PreflightReport>(`/api/projects/${projectId}/preflight`, {
+      method: 'POST',
+      body: JSON.stringify({ loudness }),
+    }),
   history: (projectId: string) => request<StudioHistory>(`/api/projects/${projectId}/history`),
   undo: (projectId: string) =>
     request<StudioProject>(`/api/projects/${projectId}/undo`, { method: 'POST', body: '{}' }),

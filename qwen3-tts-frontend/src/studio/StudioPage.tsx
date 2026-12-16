@@ -7,9 +7,11 @@ import './studio.css'
 import { useStudioPlayer } from './useStudioPlayer'
 import { Inspector } from './components/Inspector'
 import { LeftPanel } from './components/LeftPanel'
+import { PreflightModal } from './components/PreflightModal'
 import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
 import type {
+  PreflightReport,
   RenderResult,
   StudioCharacter,
   StudioClip,
@@ -59,6 +61,9 @@ export default function StudioPage() {
   const [historyInfo, setHistoryInfo] = useState<StudioHistory | null>(null)
   const [meta, setMeta] = useState<StudioMeta | null>(null)
   const [loudness, setLoudness] = useState('none')
+  const [preflightOpen, setPreflightOpen] = useState(false)
+  const [preflightLoading, setPreflightLoading] = useState(false)
+  const [preflightReport, setPreflightReport] = useState<PreflightReport | null>(null)
   const readyRef = useRef(false)
   const player = useStudioPlayer(project)
 
@@ -334,6 +339,21 @@ export default function StudioPage() {
       toast.error(error instanceof Error ? error.message : 'No se pudo renderizar')
     } finally {
       setRendering(false)
+    }
+  }, [loudness, project])
+
+  const runPreflight = useCallback(async () => {
+    if (!project) return
+    setPreflightOpen(true)
+    setPreflightLoading(true)
+    try {
+      const report = await studioApi.preflight(project.id, loudness)
+      setPreflightReport(report)
+    } catch (error) {
+      setPreflightReport(null)
+      toast.error(error instanceof Error ? error.message : 'No se pudo ejecutar el preflight')
+    } finally {
+      setPreflightLoading(false)
     }
   }, [loudness, project])
 
@@ -618,6 +638,7 @@ export default function StudioPage() {
         loudnessPresets={meta?.loudnessPresets ?? []}
         loudness={loudness}
         onLoudness={setLoudness}
+        onPreflight={() => void runPreflight()}
       />
 
       {project ? (
@@ -763,6 +784,14 @@ export default function StudioPage() {
         <span>{player.total.toFixed(1)} s</span>
         <span className="ml-auto font-mono">CLI: python studio/cli.py show {project?.id ?? '<id>'}</span>
       </footer>
+
+      <PreflightModal
+        open={preflightOpen}
+        loading={preflightLoading}
+        report={preflightReport}
+        onClose={() => setPreflightOpen(false)}
+        onRun={() => void runPreflight()}
+      />
 
       {importOpen ? (
         <div

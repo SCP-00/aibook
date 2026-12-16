@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Plus, Redo2, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Plus, Redo2, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { audioUrl, subtitlesUrl } from '../api'
 import type { LoudnessPreset, RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
 
@@ -23,6 +23,7 @@ interface TopBarProps {
   loudnessPresets: LoudnessPreset[]
   loudness: string
   onLoudness: (value: string) => void
+  onPreflight: () => void
 }
 
 export function TopBar({
@@ -46,6 +47,7 @@ export function TopBar({
   loudnessPresets,
   loudness,
   onLoudness,
+  onPreflight,
 }: TopBarProps) {
   return (
     <header className="studio-glass studio-glass-bar z-20 flex h-14 shrink-0 items-center gap-3 px-3">
@@ -165,6 +167,16 @@ export function TopBar({
           >
             <FileText className="h-3.5 w-3.5" /> SRT
           </a>
+        ) : null}
+        {project ? (
+          <button
+            type="button"
+            onClick={onPreflight}
+            className="flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 px-2 text-[11px] text-slate-300 hover:bg-white/5"
+            title="Chequeo previo ACX"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" /> ACX
+          </button>
         ) : null}
         {renderResult ? (
           <a

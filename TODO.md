@@ -16,9 +16,10 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
       Medición LUFS con curva K BS.1770. Presets: podcast estéreo (-16 LUFS),
       podcast mono (-19 LUFS), audiolibro ACX (-20 LUFS, pico -3 dB).
       Informe con LUFS, pico RMS y ganancia. Selector en la interfaz.
-- [ ] **Preflight ACX y validaciones de exportación** — `studio/preflight.py`.
-      RMS, picos, piso de ruido, frecuencia de muestreo, duración, tono de sala,
-      consistencia mono/estéreo. Estados por capítulo.
+- [x] **Preflight ACX y validaciones de exportación** — `studio/preflight.py`.
+      RMS, pico, piso de ruido, frecuencia, bits, canales, duración y tono de
+      sala (1 a 5 s). Informe con estados pass/fail. API, CLI, MCP y botón ACX.
+      Módulo ejecutable sobre un WAV: `python studio/preflight.py archivo.wav`.
 - [ ] **Capítulos y exportación de paquete** — `studio/chapters.py`.
       Detección de capítulos, M4B y MP3 por capítulo, ID3 CHAP/CTOC y
       `chapters.json`.

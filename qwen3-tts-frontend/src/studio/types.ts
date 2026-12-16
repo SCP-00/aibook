@@ -120,6 +120,37 @@ export interface StudioMeta {
   loudnessPresets: LoudnessPreset[]
 }
 
+export interface PreflightCheck {
+  id: string
+  label: string
+  value: string | number | null
+  target: string
+  status: 'pass' | 'warn' | 'fail'
+  detail?: string
+}
+
+export interface PreflightMetrics {
+  duration: number
+  rmsDb: number
+  peakDb: number
+  lufs: number
+  noiseFloorDb: number
+  roomToneStart: number
+  roomToneEnd: number
+  sampleRate: number
+  bitDepth: number | null
+  channels: number | null
+}
+
+export interface PreflightReport {
+  standard: string
+  passed: boolean
+  failed: string[]
+  checks: PreflightCheck[]
+  metrics: PreflightMetrics
+  render?: RenderResult
+}
+
 export interface StudioHistory {
   canUndo: boolean
   canRedo: boolean

@@ -35,11 +35,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 
 try:
-    from . import audio_io, history as project_history_module, loudness as loudness_module, render as render_module
+    from . import audio_io, history as project_history_module, loudness as loudness_module, preflight as preflight_module, render as render_module
 except ImportError:  # running as a script from studio/
     import audio_io
     import history as project_history_module
     import loudness as loudness_module
+    import preflight as preflight_module
     import render as render_module
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -909,6 +910,21 @@ async def transfer_clip(project_id: str, clip_id: str, payload: dict = Body(...)
         source["clips"] = [c for c in source["clips"] if c.get("id") != clip_id]
         save_project(source)
     return {"mode": mode, "clip": new_clip}
+
+
+@app.post("/api/projects/{project_id}/preflight")
+async def preflight_project(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    preset = str(payload.get("loudness") or "none").lower()
+    if preset not in loudness_module.PRESETS:
+        raise HTTPException(400, f"Preset de sonoridad desconocido: {preset}")
+    try:
+        mix, report = render_module.render_mix(project, AUDIO_DIR, preset)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    result = preflight_module.check_acx(mix, SR, bit_depth=16, channels=1)
+    result["render"] = report
+    return result
 
 
 @app.get("/api/audio/{filename}")

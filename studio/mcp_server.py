@@ -210,6 +210,22 @@ TOOLS = [
         },
     },
     {
+        "name": "preflight_project",
+        "description": "Revisa la mezcla del proyecto contra los requisitos ACX antes de exportar.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "loudness": {
+                    "type": "string",
+                    "enum": ["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
+                    "default": "none",
+                },
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
         "name": "export_subtitles",
         "description": "Exporta los diálogos a subtítulos SRT o VTT. Devuelve el texto o lo guarda en output_path.",
         "inputSchema": {
@@ -378,6 +394,8 @@ def call_tool(name: str, args: dict) -> dict:
             target = client.download(result["url"], args["output_path"])
             result["saved_to"] = str(target)
         return tool_result(result)
+    if name == "preflight_project":
+        return tool_result(client.preflight(args["project_id"], args.get("loudness", "none")))
     if name == "export_subtitles":
         text = client.subtitles(args["project_id"], args.get("format", "srt"))
         if args.get("output_path"):

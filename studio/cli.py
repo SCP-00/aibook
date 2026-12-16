@@ -255,6 +255,18 @@ def cmd_move(args) -> None:
     print(f"{action} {args.clip} → {args.to} (nuevo id: {result['clip']['id']})")
 
 
+def cmd_preflight(args) -> None:
+    result = client.preflight(args.project, args.loudness)
+    if args.json:
+        emit(result, True)
+        return
+    print(f"Preflight ACX: {'PASA' if result.get('passed') else 'NO PASA'}")
+    marks = {"pass": "OK", "warn": "AVISO", "fail": "FALLA"}
+    for check in result.get("checks", []):
+        mark = marks.get(check.get("status"), str(check.get("status")))
+        print(f"  [{mark:<5}] {check.get('label')}: {check.get('value')} (objetivo: {check.get('target')})")
+
+
 def cmd_history(args) -> None:
     emit(client.history(args.project), args.json)
 
@@ -450,6 +462,13 @@ def build_parser() -> argparse.ArgumentParser:
     move.add_argument("--mode", choices=["move", "copy"], default="move")
     move.add_argument("--start", type=float)
     move.set_defaults(func=cmd_move)
+
+    preflight = sub.add_parser("preflight", parents=[common], help="Chequeo previo de exportación ACX")
+    preflight.add_argument("project")
+    preflight.add_argument("--loudness", default="none",
+                           choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
+                           help="Preset de sonoridad para medir la mezcla")
+    preflight.set_defaults(func=cmd_preflight)
 
     history = sub.add_parser("history", parents=[common], help="Estado del historial de cambios")
     history.add_argument("project")
