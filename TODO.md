@@ -31,7 +31,7 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
       Configuración por proyecto (`enabled`, `amountDb`, `attackMs`, `releaseMs`,
       `thresholdDb`). API `/ducking`, CLI `ducking`, MCP `configure_ducking` y
       controles en el inspector del proyecto.
-- [ ] **QA texto contra audio (WER)** — `studio/qa.py`.
+- [x] **QA texto contra audio (WER)** — `studio/qa.py`.
       Detecta líneas truncadas o saltadas. Reintentos automáticos y mejores
       tomas.
 - [x] **Importar EPUB/DOCX con capítulos y reparto** — `studio/importers/`.

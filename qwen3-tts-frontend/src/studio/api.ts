@@ -12,6 +12,7 @@ import type {
   StudioChapter,
   DuckingSettings,
   Chapter,
+  QAResult,
 } from './types'
 
 const BASE = (import.meta.env.VITE_STUDIO_API_URL as string | undefined) ?? '/studio-api'
@@ -136,6 +137,15 @@ export const studioApi = {
     request<{ projectId: string; ducking: DuckingSettings }>(`/api/projects/${projectId}/ducking`, {
       method: 'PUT',
       body: JSON.stringify(settings),
+    }),
+  qa: (projectId: string, options?: { retry?: boolean; maxRetries?: number; werThreshold?: number }) =>
+    request<QAResult>(`/api/projects/${projectId}/qa`, {
+      method: 'POST',
+      body: JSON.stringify({
+        retry: options?.retry ?? false,
+        ...(options?.maxRetries ? { maxRetries: options.maxRetries } : {}),
+        ...(options?.werThreshold !== undefined ? { werThreshold: options.werThreshold } : {}),
+      }),
     }),
   history: (projectId: string) => request<StudioHistory>(`/api/projects/${projectId}/history`),
   undo: (projectId: string) =>

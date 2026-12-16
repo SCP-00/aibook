@@ -77,6 +77,22 @@ $PY studio/cli.py chapters demo-fiesta-tech
 $PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
 ```
 
+## QA texto contra audio (WER)
+
+`studio/qa.py` revisa cada clip de voz contra su texto:
+
+- Marca `missing` si no hay audio, `error` si falló la generación.
+- Mide la voz activa con ventanas RMS de 20 ms. Marca `skipped` si casi no hay voz y `truncated` si la voz es mucho más corta que el texto (más de 35 %).
+- Con transcripciones (`transcripts` por ID de clip en la API, o campo `transcript` en el clip) calcula el WER con distancia de Levenshtein y marca `mismatch` si supera el umbral (0.15 por defecto).
+
+`POST /api/projects/{id}/qa` con `{"retry": true, "maxRetries": 1}` regenera las tomas con problemas y guarda la mejor. Si la toma nueva es peor o falla, restaura la anterior. La respuesta incluye `report` y `retries`. En la interfaz se usa con el botón **QA** de la barra superior.
+
+```bash
+$PY studio/cli.py qa demo-fiesta-tech
+$PY studio/cli.py qa demo-fiesta-tech --retry --max-retries 2 --wer-threshold 0.15
+python studio/qa.py export.wav "texto de referencia"
+```
+
 ## Preflight ACX
 
 `studio/preflight.py` revisa una mezcla contra requisitos ACX: 44.1 kHz, 16 bits, RMS de -23 a -18 dB, pico ≤ -3 dB, ruido ≤ -60 dB y tono de sala de 1 a 5 s al inicio y al final. Se usa con `preflight <proyecto> --loudness audiobook-acx`, el botón **ACX** de la barra superior, o directamente sobre un WAV:
@@ -126,6 +142,7 @@ $PY studio/cli.py history demo-fiesta-tech
 $PY studio/cli.py undo demo-fiesta-tech
 $PY studio/cli.py redo demo-fiesta-tech
 $PY studio/cli.py set-background demo-fiesta-tech --file fondo.wav --start 0 --volume 0.2
+$PY studio/cli.py qa demo-fiesta-tech --retry --max-retries 2
 ```
 
 Añade `--json` a cualquier comando para salida JSON.
@@ -148,7 +165,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 
@@ -164,4 +181,5 @@ Imprime una configuración lista con:
 - `mcp_server.py`: servidor MCP por stdio.
 - `build_demo.py`: regenera el proyecto demo desde los segmentos reales.
 - `importers/`: importación de libros EPUB/DOCX con capítulos, personajes y propuesta de elenco.
+- `qa.py`: QA texto contra audio (saltadas, truncadas, WER y reintentos con mejor toma).
 - `seed/`: proyecto demo y audio incluido.

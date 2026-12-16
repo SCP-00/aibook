@@ -9,6 +9,7 @@ import { Inspector } from './components/Inspector'
 import { LeftPanel } from './components/LeftPanel'
 import { PackageModal } from './components/PackageModal'
 import { PreflightModal } from './components/PreflightModal'
+import { QAModal } from './components/QAModal'
 import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
 import { DEFAULT_DUCKING } from './types'
@@ -16,6 +17,8 @@ import type {
   DuckingSettings,
   PackageReport,
   PreflightReport,
+  QAReport,
+  QARetry,
   RenderResult,
   StudioChapter,
   StudioCharacter,
@@ -71,6 +74,10 @@ export default function StudioPage() {
   const [preflightOpen, setPreflightOpen] = useState(false)
   const [preflightLoading, setPreflightLoading] = useState(false)
   const [preflightReport, setPreflightReport] = useState<PreflightReport | null>(null)
+  const [qaOpen, setQaOpen] = useState(false)
+  const [qaLoading, setQaLoading] = useState(false)
+  const [qaReport, setQaReport] = useState<QAReport | null>(null)
+  const [qaRetries, setQaRetries] = useState<QARetry[]>([])
   const [packageOpen, setPackageOpen] = useState(false)
   const [packageLoading, setPackageLoading] = useState(false)
   const [packageReport, setPackageReport] = useState<PackageReport | null>(null)
@@ -427,6 +434,34 @@ export default function StudioPage() {
     }
   }, [loudness, project])
 
+  const runQa = useCallback(async (retry = false) => {
+    if (!project) return
+    setQaOpen(true)
+    setQaLoading(true)
+    if (!retry) setQaRetries([])
+    try {
+      const result = await studioApi.qa(project.id, { retry, maxRetries: 1 })
+      setQaReport(result.report)
+      setQaRetries((prev) => (retry ? [...result.retries, ...prev] : result.retries))
+      if (retry && result.retries.length > 0) {
+        const improved = result.retries.filter((item) => item.improved).length
+        toast.success(`Reintentos: ${improved} de ${result.retries.length} tomas mejoradas`)
+        const refreshed = await studioApi.project(project.id)
+        readyRef.current = true
+        setProject(refreshed)
+      } else if (!retry) {
+        toast.success(result.report.passed
+          ? 'QA: todos los clips están bien'
+          : `QA: ${result.report.issueCount} clips con problemas`)
+      }
+    } catch (error) {
+      if (!retry) setQaReport(null)
+      toast.error(error instanceof Error ? error.message : 'No se pudo ejecutar el QA')
+    } finally {
+      setQaLoading(false)
+    }
+  }, [project])
+
   const runPackage = useCallback(async () => {
     if (!project) return
     setPackageOpen(true)
@@ -762,6 +797,7 @@ export default function StudioPage() {
         loudness={loudness}
         onLoudness={setLoudness}
         onPreflight={() => void runPreflight()}
+        onQa={() => void runQa()}
         onPackage={() => void runPackage()}
       />
 
@@ -928,6 +964,16 @@ export default function StudioPage() {
         <span>{player.total.toFixed(1)} s</span>
         <span className="ml-auto font-mono">CLI: python studio/cli.py show {project?.id ?? '<id>'}</span>
       </footer>
+
+      <QAModal
+        open={qaOpen}
+        loading={qaLoading}
+        report={qaReport}
+        retries={qaRetries}
+        onClose={() => setQaOpen(false)}
+        onRun={() => void runQa()}
+        onRetry={() => void runQa(true)}
+      />
 
       <PreflightModal
         open={preflightOpen}

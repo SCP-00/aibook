@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Package, Plus, Redo2, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { AudioLines, ChevronDown, Download, FileJson, FileText, ListChecks, Loader2, Package, Plus, Redo2, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { audioUrl, subtitlesUrl } from '../api'
 import type { LoudnessPreset, RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
 
@@ -24,6 +24,7 @@ interface TopBarProps {
   loudness: string
   onLoudness: (value: string) => void
   onPreflight: () => void
+  onQa: () => void
   onPackage: () => void
 }
 
@@ -49,6 +50,7 @@ export function TopBar({
   loudness,
   onLoudness,
   onPreflight,
+  onQa,
   onPackage,
 }: TopBarProps) {
   return (
@@ -173,6 +175,16 @@ export function TopBar({
           >
             <FileText className="h-3.5 w-3.5" /> SRT
           </a>
+        ) : null}
+        {project ? (
+          <button
+            type="button"
+            onClick={onQa}
+            className="flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 px-2 text-[11px] text-slate-300 hover:bg-white/5"
+            title="QA texto contra audio"
+          >
+            <ListChecks className="h-3.5 w-3.5" /> QA
+          </button>
         ) : null}
         {project ? (
           <button

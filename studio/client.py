@@ -143,6 +143,16 @@ class StudioClient:
     def preflight(self, project_id: str, loudness: str = "none") -> dict:
         return self._request("POST", f"/api/projects/{project_id}/preflight", {"loudness": loudness})
 
+    # ── QA text vs audio ──────────────────────────────────────────────────
+    def qa(self, project_id: str, retry: bool = False, max_retries: int = 1,
+           wer_threshold: Optional[float] = None, transcripts: Optional[dict] = None) -> dict:
+        payload: dict[str, Any] = {"retry": bool(retry), "maxRetries": int(max_retries)}
+        if wer_threshold is not None:
+            payload["werThreshold"] = wer_threshold
+        if transcripts:
+            payload["transcripts"] = transcripts
+        return self._request("POST", f"/api/projects/{project_id}/qa", payload)
+
     # ── ducking ───────────────────────────────────────────────────────────
     def ducking(self, project_id: str) -> dict:
         return self._request("GET", f"/api/projects/{project_id}/ducking")

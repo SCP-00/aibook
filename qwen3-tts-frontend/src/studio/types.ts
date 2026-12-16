@@ -210,6 +210,48 @@ export interface PreflightReport {
   render?: RenderResult
 }
 
+export interface QAClipResult {
+  clipId: string
+  text: string
+  type: string
+  audio?: string | null
+  status: 'ok' | 'skipped' | 'truncated' | 'missing' | 'error' | 'mismatch'
+  reason: string
+  score: number
+  expectedDuration: number
+  actualDuration: number
+  speechSeconds: number
+  activeRatio: number
+  wer?: number | null
+}
+
+export interface QAReport {
+  projectId: string
+  passed: boolean
+  checked: number
+  okCount: number
+  issueCount: number
+  counts: Record<string, number>
+  werThreshold: number
+  werChecked: number
+  issues: QAClipResult[]
+  clips: QAClipResult[]
+}
+
+export interface QARetry {
+  clipId: string
+  before: { status: string; score: number }
+  after: { status: string; score: number } | null
+  attempts: number
+  improved: boolean
+}
+
+export interface QAResult {
+  projectId: string
+  report: QAReport
+  retries: QARetry[]
+}
+
 export interface StudioHistory {
   canUndo: boolean
   canRedo: boolean

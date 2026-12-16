@@ -223,6 +223,24 @@ TOOLS = [
         },
     },
     {
+        "name": "qa_project",
+        "description": "Revisa los clips de voz contra su texto: detecta audio saltado, truncado o sin audio, y calcula WER si se dan transcripciones. Con retry=true regenera las tomas malas y guarda la mejor.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "retry": {"type": "boolean", "default": False},
+                "max_retries": {"type": "integer", "default": 1, "description": "Intentos por clip (1 a 3)"},
+                "wer_threshold": {"type": "number", "default": 0.15},
+                "transcripts": {
+                    "type": "object",
+                    "description": "Mapa opcional clip_id -> texto transcrito para calcular WER",
+                },
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
         "name": "render_project",
         "description": "Mezcla el proyecto a WAV. Si se da output_path, guarda el archivo local. loudness normaliza la sonoridad. Aplica el ducking guardado en el proyecto.",
         "inputSchema": {
@@ -462,6 +480,12 @@ def call_tool(name: str, args: dict) -> dict:
         if fields:
             return tool_result(client.set_ducking(args["project_id"], **fields))
         return tool_result(client.ducking(args["project_id"]))
+    if name == "qa_project":
+        return tool_result(client.qa(
+            args["project_id"], bool(args.get("retry", False)),
+            int(args.get("max_retries", 1) or 1), args.get("wer_threshold"),
+            args.get("transcripts"),
+        ))
     if name == "render_project":
         result = client.render(args["project_id"], args.get("loudness", "none"))
         if args.get("output_path"):

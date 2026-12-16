@@ -315,6 +315,30 @@ def cmd_preflight(args) -> None:
         print(f"  [{mark:<5}] {check.get('label')}: {check.get('value')} (objetivo: {check.get('target')})")
 
 
+def cmd_qa(args) -> None:
+    result = client.qa(
+        args.project, retry=args.retry, max_retries=args.max_retries,
+        wer_threshold=args.wer_threshold,
+    )
+    if args.json:
+        emit(result, True)
+        return
+    report = result.get("report", {})
+    state = "PASA" if report.get("passed") else f"CON PROBLEMAS ({report.get('issueCount')})"
+    print(f"QA texto/audio: {state} · {report.get('checked')} clips, {report.get('okCount')} bien")
+    labels = {"skipped": "SALTADA", "truncated": "TRUNCADA", "missing": "SIN AUDIO", "error": "ERROR", "mismatch": "NO COINCIDE"}
+    for issue in report.get("issues", []):
+        mark = labels.get(issue.get("status"), str(issue.get("status")).upper())
+        wer = f" · WER {issue['wer']:.2f}" if issue.get("wer") is not None else ""
+        print(f"  [{mark:<10}] {issue.get('clipId')}  {issue.get('reason')}{wer}")
+        print(f"               {str(issue.get('text') or '')[:70]}")
+    for retry in result.get("retries", []):
+        after = retry.get("after") or {}
+        state_text = "mejorada" if retry.get("improved") else "se conserva la anterior"
+        print(f"  Reintento {retry.get('clipId')}: {retry.get('attempts')} intento(s), {state_text} "
+              f"({retry.get('before', {}).get('status')} → {after.get('status', '—')})")
+
+
 def cmd_ducking(args) -> None:
     fields = {}
     if args.enable:
@@ -564,6 +588,13 @@ def build_parser() -> argparse.ArgumentParser:
                            choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
                            help="Preset de sonoridad para medir la mezcla")
     preflight.set_defaults(func=cmd_preflight)
+
+    qa = sub.add_parser("qa", parents=[common], help="Revisa el audio contra el texto (saltadas, truncadas, WER)")
+    qa.add_argument("project")
+    qa.add_argument("--retry", action="store_true", help="Regenera las tomas malas y conserva la mejor")
+    qa.add_argument("--max-retries", type=int, default=1, help="Intentos por clip (1 a 3)")
+    qa.add_argument("--wer-threshold", type=float, help="WER máximo permitido (0.15 por defecto)")
+    qa.set_defaults(func=cmd_qa)
 
     ducking = sub.add_parser("ducking", parents=[common], help="Configura el ducking de música bajo la voz")
     ducking.add_argument("project")

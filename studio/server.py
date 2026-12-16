@@ -43,6 +43,7 @@ try:
         importers as importers_module,
         loudness as loudness_module,
         preflight as preflight_module,
+        qa as qa_module,
         render as render_module,
     )
 except ImportError:  # running as a script from studio/
@@ -53,6 +54,7 @@ except ImportError:  # running as a script from studio/
     import importers as importers_module
     import loudness as loudness_module
     import preflight as preflight_module
+    import qa as qa_module
     import render as render_module
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -1005,6 +1007,69 @@ async def get_audio(filename: str) -> FileResponse:
         if path.exists():
             return FileResponse(path, media_type=media_type, filename=name)
     raise HTTPException(404, "Audio no encontrado")
+
+
+@app.post("/api/projects/{project_id}/qa")
+async def qa_project_endpoint(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    payload = payload if isinstance(payload, dict) else {}
+    transcripts = payload.get("transcripts") if isinstance(payload.get("transcripts"), dict) else {}
+    try:
+        threshold = float(payload.get("werThreshold", qa_module.DEFAULT_WER_THRESHOLD))
+    except (TypeError, ValueError):
+        threshold = qa_module.DEFAULT_WER_THRESHOLD
+    threshold = max(0.0, min(1.0, threshold))
+    report = qa_module.qa_project(project, AUDIO_DIR, transcripts, threshold)
+    result: dict[str, Any] = {"projectId": project_id, "report": report, "retries": []}
+
+    if payload.get("retry") and report["issues"]:
+        try:
+            max_retries = int(payload.get("maxRetries", 1) or 1)
+        except (TypeError, ValueError):
+            max_retries = 1
+        max_retries = max(1, min(3, max_retries))
+        for issue in report["issues"]:
+            project = load_project(project_id)
+            clip = next((c for c in project["clips"] if c.get("id") == issue["clipId"]), None)
+            if not clip or not str(clip.get("text") or "").strip():
+                continue
+            before_clip = dict(clip)
+            old_path = AUDIO_DIR / clip["audio"] if clip.get("audio") else None
+            old_bytes = old_path.read_bytes() if old_path and old_path.exists() else None
+            before_score = float(issue.get("score") or 0.0)
+            entry: dict[str, Any] = {
+                "clipId": clip["id"],
+                "before": {"status": issue["status"], "score": before_score},
+                "after": None,
+                "attempts": 0,
+                "improved": False,
+            }
+            for attempt in range(1, max_retries + 1):
+                entry["attempts"] = attempt
+                await generate_clip(project_id, clip["id"])
+                project = load_project(project_id)
+                current = find_clip(project, clip["id"])
+                transcript = transcripts.get(clip["id"]) or current.get("transcript")
+                evaluation = qa_module.evaluate_clip(current, AUDIO_DIR, transcript, threshold)
+                new_score = float(evaluation.get("score") or 0.0)
+                entry["after"] = {"status": evaluation["status"], "score": new_score}
+                better_status = evaluation["status"] == "ok" and issue["status"] != "ok" and new_score >= before_score
+                if evaluation["status"] not in ("missing", "error") and (new_score > before_score + 1e-6 or better_status):
+                    entry["improved"] = True
+                    break
+                # Restore the best take (previous audio and clip fields).
+                new_audio = current.get("audio")
+                for key, value in before_clip.items():
+                    current[key] = value
+                if old_bytes is not None and old_path is not None:
+                    old_path.write_bytes(old_bytes)
+                elif new_audio and new_audio != before_clip.get("audio") and not audio_in_use(new_audio):
+                    (AUDIO_DIR / new_audio).unlink(missing_ok=True)
+            save_project(project)
+            result["retries"].append(entry)
+        project = load_project(project_id)
+        result["report"] = qa_module.qa_project(project, AUDIO_DIR, transcripts, threshold)
+    return result
 
 
 @app.post("/api/projects/import-book", status_code=201)
