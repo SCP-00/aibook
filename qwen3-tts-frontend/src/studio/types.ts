@@ -120,6 +120,33 @@ export interface StudioMeta {
   loudnessPresets: LoudnessPreset[]
 }
 
+export interface Chapter {
+  index: number
+  title: string
+  start: number
+  end: number
+  duration: number
+}
+
+export interface PackageFile {
+  name: string
+  kind: string
+  size: number
+  url: string
+}
+
+export interface PackageReport {
+  projectId: string
+  title: string
+  loudnessPreset?: string
+  lufs?: number
+  duration: number
+  chapters: Chapter[]
+  files: PackageFile[]
+  ffmpeg: boolean
+  warnings: string[]
+}
+
 export interface PreflightCheck {
   id: string
   label: string

@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Plus, Redo2, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Package, Plus, Redo2, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { audioUrl, subtitlesUrl } from '../api'
 import type { LoudnessPreset, RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
 
@@ -24,6 +24,7 @@ interface TopBarProps {
   loudness: string
   onLoudness: (value: string) => void
   onPreflight: () => void
+  onPackage: () => void
 }
 
 export function TopBar({
@@ -48,6 +49,7 @@ export function TopBar({
   loudness,
   onLoudness,
   onPreflight,
+  onPackage,
 }: TopBarProps) {
   return (
     <header className="studio-glass studio-glass-bar z-20 flex h-14 shrink-0 items-center gap-3 px-3">
@@ -178,6 +180,16 @@ export function TopBar({
             title="Chequeo previo ACX"
           >
             <ShieldCheck className="h-3.5 w-3.5" /> ACX
+          </button>
+        ) : null}
+        {project ? (
+          <button
+            type="button"
+            onClick={onPackage}
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/5"
+            title="Exportar paquete con capítulos (M4B, MP3)"
+          >
+            <Package className="h-3.5 w-3.5" />
           </button>
         ) : null}
         {renderResult ? (

@@ -210,6 +210,31 @@ TOOLS = [
         },
     },
     {
+        "name": "list_chapters",
+        "description": "Lista los capítulos detectados del proyecto con inicio, fin y título.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}},
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "export_package",
+        "description": "Exporta el paquete de audiolibro: chapters.json, M4B, MP3 y MP3 por capítulo.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "loudness": {
+                    "type": "string",
+                    "enum": ["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
+                    "default": "none",
+                },
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
         "name": "preflight_project",
         "description": "Revisa la mezcla del proyecto contra los requisitos ACX antes de exportar.",
         "inputSchema": {
@@ -394,6 +419,10 @@ def call_tool(name: str, args: dict) -> dict:
             target = client.download(result["url"], args["output_path"])
             result["saved_to"] = str(target)
         return tool_result(result)
+    if name == "list_chapters":
+        return tool_result(client.chapters(args["project_id"]))
+    if name == "export_package":
+        return tool_result(client.package(args["project_id"], args.get("loudness", "none")))
     if name == "preflight_project":
         return tool_result(client.preflight(args["project_id"], args.get("loudness", "none")))
     if name == "export_subtitles":

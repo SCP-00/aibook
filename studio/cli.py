@@ -255,6 +255,27 @@ def cmd_move(args) -> None:
     print(f"{action} {args.clip} → {args.to} (nuevo id: {result['clip']['id']})")
 
 
+def cmd_chapters(args) -> None:
+    data = client.chapters(args.project)
+    if args.json:
+        emit(data, True)
+        return
+    for chapter in data.get("chapters", []):
+        print(f"{chapter['index']:>2}. {fmt_time(chapter['start'])} → {fmt_time(chapter['end'])}  {chapter['title']}")
+
+
+def cmd_package(args) -> None:
+    result = client.package(args.project, args.loudness)
+    if args.json:
+        emit(result, True)
+        return
+    print(f"Paquete: {result.get('title')}  ({result.get('duration')} s, {len(result.get('chapters', []))} capítulos)")
+    for item in result.get("files", []):
+        print(f"  {item['kind']:<5} {item['name']}  ({item['size']} bytes)")
+    for warning in result.get("warnings", []):
+        print(f"  AVISO: {warning}")
+
+
 def cmd_preflight(args) -> None:
     result = client.preflight(args.project, args.loudness)
     if args.json:
@@ -462,6 +483,17 @@ def build_parser() -> argparse.ArgumentParser:
     move.add_argument("--mode", choices=["move", "copy"], default="move")
     move.add_argument("--start", type=float)
     move.set_defaults(func=cmd_move)
+
+    chapters = sub.add_parser("chapters", parents=[common], help="Lista los capítulos detectados")
+    chapters.add_argument("project")
+    chapters.set_defaults(func=cmd_chapters)
+
+    package = sub.add_parser("package", parents=[common], help="Exporta el paquete de audiolibro con capítulos")
+    package.add_argument("project")
+    package.add_argument("--loudness", default="none",
+                         choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
+                         help="Preset de sonoridad para la mezcla")
+    package.set_defaults(func=cmd_package)
 
     preflight = sub.add_parser("preflight", parents=[common], help="Chequeo previo de exportación ACX")
     preflight.add_argument("project")

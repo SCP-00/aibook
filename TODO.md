@@ -20,9 +20,10 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
       RMS, pico, piso de ruido, frecuencia, bits, canales, duración y tono de
       sala (1 a 5 s). Informe con estados pass/fail. API, CLI, MCP y botón ACX.
       Módulo ejecutable sobre un WAV: `python studio/preflight.py archivo.wav`.
-- [ ] **Capítulos y exportación de paquete** — `studio/chapters.py`.
-      Detección de capítulos, M4B y MP3 por capítulo, ID3 CHAP/CTOC y
-      `chapters.json`.
+- [x] **Capítulos y exportación de paquete** — `studio/chapters.py`.
+      Detección por lista `chapters`, campo `chapter` o pausas de 2 s.
+      Paquete con `chapters.json`, M4B, MP3 completo con ID3 CHAP/CTOC y MP3
+      por capítulo. Usa ffmpeg (`imageio-ffmpeg` si falta). API, CLI, MCP y UI.
 - [ ] **Ducking de música bajo la voz** — `studio/ducking.py`.
       Baja la música cuando hay diálogo. Usa el pipeline de render.
 - [ ] **QA texto contra audio (WER)** — `studio/qa.py`.

@@ -1,4 +1,5 @@
 import type {
+  PackageReport,
   PreflightReport,
   RenderResult,
   StudioClip,
@@ -8,6 +9,7 @@ import type {
   StudioProject,
   StudioProjectSummary,
   StudioVoice,
+  Chapter,
 } from './types'
 
 const BASE = (import.meta.env.VITE_STUDIO_API_URL as string | undefined) ?? '/studio-api'
@@ -101,6 +103,13 @@ export const studioApi = {
       `/api/projects/${projectId}/clips/${clipId}/transfer`,
       { method: 'POST', body: JSON.stringify({ targetProjectId, mode }) },
     ),
+  chapters: (projectId: string) =>
+    request<{ projectId: string; chapters: Chapter[] }>(`/api/projects/${projectId}/chapters`),
+  package: (projectId: string, loudness = 'none') =>
+    request<PackageReport>(`/api/projects/${projectId}/package`, {
+      method: 'POST',
+      body: JSON.stringify({ loudness }),
+    }),
   preflight: (projectId: string, loudness = 'none') =>
     request<PreflightReport>(`/api/projects/${projectId}/preflight`, {
       method: 'POST',

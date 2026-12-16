@@ -35,9 +35,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 
 try:
-    from . import audio_io, history as project_history_module, loudness as loudness_module, preflight as preflight_module, render as render_module
+    from . import (
+        audio_io,
+        chapters as chapters_module,
+        history as project_history_module,
+        loudness as loudness_module,
+        preflight as preflight_module,
+        render as render_module,
+    )
 except ImportError:  # running as a script from studio/
     import audio_io
+    import chapters as chapters_module
     import history as project_history_module
     import loudness as loudness_module
     import preflight as preflight_module
@@ -482,7 +490,7 @@ async def get_project(project_id: str) -> dict:
 @app.put("/api/projects/{project_id}")
 async def update_project(project_id: str, payload: dict = Body(...)) -> dict:
     current = load_project(project_id)
-    for key in ("title", "description", "language", "characters", "tracks", "clips"):
+    for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters"):
         if key in payload:
             current[key] = payload[key]
     return save_project(current)
@@ -927,13 +935,42 @@ async def preflight_project(project_id: str, payload: dict = Body(default={})) -
     return result
 
 
+@app.get("/api/projects/{project_id}/chapters")
+async def project_chapters(project_id: str) -> dict:
+    project = load_project(project_id)
+    return {"projectId": project_id, "chapters": chapters_module.detect_chapters(project)}
+
+
+@app.post("/api/projects/{project_id}/package")
+async def project_package(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    preset = str(payload.get("loudness") or "none").lower()
+    if preset not in loudness_module.PRESETS:
+        raise HTTPException(400, f"Preset de sonoridad desconocido: {preset}")
+    try:
+        manifest = chapters_module.export_package(project, AUDIO_DIR, EXPORT_DIR, preset)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    for item in manifest.get("files", []):
+        item["url"] = f"/api/audio/{item['name']}"
+    return manifest
+
+
 @app.get("/api/audio/{filename}")
 async def get_audio(filename: str) -> FileResponse:
     name = Path(filename).name
+    suffix = name.lower().rsplit(".", 1)[-1] if "." in name else ""
+    media_type = {
+        "wav": "audio/wav",
+        "mp3": "audio/mpeg",
+        "m4b": "audio/mp4",
+        "m4a": "audio/mp4",
+        "json": "application/json",
+    }.get(suffix, "application/octet-stream")
     for folder in (AUDIO_DIR, EXPORT_DIR):
         path = folder / name
         if path.exists():
-            return FileResponse(path, media_type="audio/wav", filename=name)
+            return FileResponse(path, media_type=media_type, filename=name)
     raise HTTPException(404, "Audio no encontrado")
 
 

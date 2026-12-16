@@ -58,6 +58,15 @@ El render acepta un preset de sonoridad en la barra superior o con `--loudness`:
 `none`, `podcast-stereo` (-16 LUFS), `podcast-mono` (-19 LUFS) y `audiobook-acx` (-20 LUFS, pico -3 dB).
 La medición usa la curva K de ITU-R BS.1770 con compuertas. La respuesta incluye `lufs`, `peakDb`, `rmsDb` y `gainDb`.
 
+## Capítulos y paquete
+
+`studio/chapters.py` detecta capítulos (lista `chapters` del proyecto, campo `chapter` en clips, o pausas de 2 s) y exporta un paquete: `chapters.json`, M4B con capítulos, MP3 completo con capítulos ID3 CHAP/CTOC y un MP3 por capítulo. Si no hay ffmpeg, exporta WAV por capítulo y avisa. El paquete usa `imageio-ffmpeg` si está instalado (`pip install imageio-ffmpeg`).
+
+```bash
+$PY studio/cli.py chapters demo-fiesta-tech
+$PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
+```
+
 ## Preflight ACX
 
 `studio/preflight.py` revisa una mezcla contra requisitos ACX: 44.1 kHz, 16 bits, RMS de -23 a -18 dB, pico ≤ -3 dB, ruido ≤ -60 dB y tono de sala de 1 a 5 s al inicio y al final. Se usa con `preflight <proyecto> --loudness audiobook-acx`, el botón **ACX** de la barra superior, o directamente sobre un WAV:
@@ -83,6 +92,8 @@ $PY studio/cli.py render demo-fiesta-tech -o mezcla.wav --loudness podcast-mono
 $PY studio/cli.py subtitles demo-fiesta-tech -o subtitulos.srt
 $PY studio/cli.py split-line demo-fiesta-tech <clip_id> --at 12.5
 $PY studio/cli.py move-line demo-fiesta-tech <clip_id> --to otro-proyecto --mode move
+$PY studio/cli.py chapters demo-fiesta-tech
+$PY studio/cli.py package demo-fiesta-tech --loudness audiobook-acx
 $PY studio/cli.py preflight demo-fiesta-tech --loudness audiobook-acx
 $PY studio/cli.py history demo-fiesta-tech
 $PY studio/cli.py undo demo-fiesta-tech
@@ -110,7 +121,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `render_project`, `preflight_project`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 

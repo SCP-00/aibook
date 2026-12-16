@@ -128,6 +128,13 @@ class StudioClient:
     def preflight(self, project_id: str, loudness: str = "none") -> dict:
         return self._request("POST", f"/api/projects/{project_id}/preflight", {"loudness": loudness})
 
+    # ── chapters and package ──────────────────────────────────────────────
+    def chapters(self, project_id: str) -> dict:
+        return self._request("GET", f"/api/projects/{project_id}/chapters")
+
+    def package(self, project_id: str, loudness: str = "none") -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/package", {"loudness": loudness})
+
     def subtitles(self, project_id: str, fmt: str = "srt") -> str:
         data = self._request("GET", f"/api/projects/{project_id}/subtitles?format={fmt}")
         return data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else str(data)

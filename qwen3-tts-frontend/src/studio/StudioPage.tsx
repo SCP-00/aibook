@@ -7,10 +7,12 @@ import './studio.css'
 import { useStudioPlayer } from './useStudioPlayer'
 import { Inspector } from './components/Inspector'
 import { LeftPanel } from './components/LeftPanel'
+import { PackageModal } from './components/PackageModal'
 import { PreflightModal } from './components/PreflightModal'
 import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
 import type {
+  PackageReport,
   PreflightReport,
   RenderResult,
   StudioCharacter,
@@ -64,6 +66,9 @@ export default function StudioPage() {
   const [preflightOpen, setPreflightOpen] = useState(false)
   const [preflightLoading, setPreflightLoading] = useState(false)
   const [preflightReport, setPreflightReport] = useState<PreflightReport | null>(null)
+  const [packageOpen, setPackageOpen] = useState(false)
+  const [packageLoading, setPackageLoading] = useState(false)
+  const [packageReport, setPackageReport] = useState<PackageReport | null>(null)
   const readyRef = useRef(false)
   const player = useStudioPlayer(project)
 
@@ -357,6 +362,21 @@ export default function StudioPage() {
     }
   }, [loudness, project])
 
+  const runPackage = useCallback(async () => {
+    if (!project) return
+    setPackageOpen(true)
+    setPackageLoading(true)
+    try {
+      const report = await studioApi.package(project.id, loudness)
+      setPackageReport(report)
+    } catch (error) {
+      setPackageReport(null)
+      toast.error(error instanceof Error ? error.message : 'No se pudo generar el paquete')
+    } finally {
+      setPackageLoading(false)
+    }
+  }, [loudness, project])
+
   const upload = useCallback(async (trackId: string, file: File, start: number) => {
     if (!project) return
     try {
@@ -639,6 +659,7 @@ export default function StudioPage() {
         loudness={loudness}
         onLoudness={setLoudness}
         onPreflight={() => void runPreflight()}
+        onPackage={() => void runPackage()}
       />
 
       {project ? (
@@ -791,6 +812,14 @@ export default function StudioPage() {
         report={preflightReport}
         onClose={() => setPreflightOpen(false)}
         onRun={() => void runPreflight()}
+      />
+
+      <PackageModal
+        open={packageOpen}
+        loading={packageLoading}
+        report={packageReport}
+        onClose={() => setPackageOpen(false)}
+        onRun={() => void runPackage()}
       />
 
       {importOpen ? (
