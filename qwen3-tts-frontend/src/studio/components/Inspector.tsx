@@ -1,6 +1,6 @@
-import { Copy, Mic2, Play, Plus, Scissors, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { Bookmark, Copy, Mic2, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
 import { formatTime } from '../audio'
-import type { StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
+import type { StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
 import { ATTITUDES, LANGUAGES } from '../types'
 
 interface InspectorProps {
@@ -20,6 +20,10 @@ interface InspectorProps {
   onReplaceAudio: (clipId: string, file: File) => void
   playhead: number
   onSplitClip: (clipId: string, at: number) => void
+  chapter: StudioChapter | null
+  onUpdateChapter: (chapterId: string, fields: Partial<StudioChapter>) => void
+  onDeleteChapter: (chapterId: string) => void
+  onSeek: (value: number) => void
 }
 
 const inputClass =
@@ -66,6 +70,10 @@ export function Inspector({
   onReplaceAudio,
   playhead,
   onSplitClip,
+  chapter,
+  onUpdateChapter,
+  onDeleteChapter,
+  onSeek,
 }: InspectorProps) {
   if (clip) {
     const owner = clip.characterId ? project.characters.find((item) => item.id === clip.characterId) : null
@@ -420,6 +428,59 @@ export function Inspector({
             className="flex w-full items-center justify-center gap-1.5 rounded-md border border-rose-500/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-500/10"
           >
             <Trash2 className="h-3 w-3" /> Eliminar personaje
+          </button>
+        </div>
+      </aside>
+    )
+  }
+
+  if (chapter) {
+    const sorted = [...(project.chapters ?? [])].sort((a, b) => a.start - b.start)
+    const index = sorted.findIndex((item) => item.id === chapter.id) + 1
+    return (
+      <aside className="studio-glass-strong flex w-[310px] shrink-0 flex-col border-l border-white/10">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
+          <Bookmark className="h-3.5 w-3.5 text-amber-300" />
+          <span className="text-[11px] font-semibold text-slate-200">Capítulo {index || ''}</span>
+          <span className="ml-auto rounded bg-white/5 px-1.5 py-0.5 text-[9px] uppercase text-slate-500">Marcador</span>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <div>
+            <label className={labelClass}>Nombre</label>
+            <input
+              value={chapter.title}
+              onChange={(event) => onUpdateChapter(chapter.id, { title: event.target.value })}
+              className={inputClass}
+              placeholder="Capítulo 1"
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Inicio (s)</label>
+            <input
+              type="number"
+              step={0.1}
+              min={0}
+              value={chapter.start}
+              onChange={(event) => onUpdateChapter(chapter.id, { start: Math.max(0, Number(event.target.value)) })}
+              className={inputClass}
+            />
+          </div>
+          <p className="rounded-lg border border-white/5 bg-white/[0.02] p-2 text-[10px] leading-relaxed text-slate-400">
+            Arrastra el marcador en la línea de tiempo para moverlo. Los capítulos se guardan en el proyecto y se usan al exportar el paquete.
+          </p>
+          <button
+            type="button"
+            onClick={() => onSeek(chapter.start)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[11px] text-slate-300 hover:bg-white/5"
+          >
+            <SkipBack className="h-3.5 w-3.5" /> Ir al inicio del capítulo
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteChapter(chapter.id)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-rose-500/20 px-2 py-1.5 text-[10px] text-rose-300 hover:bg-rose-500/10"
+          >
+            <Trash2 className="h-3 w-3" /> Eliminar capítulo
           </button>
         </div>
       </aside>

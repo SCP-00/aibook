@@ -947,6 +947,9 @@ async def project_package(project_id: str, payload: dict = Body(default={})) -> 
     preset = str(payload.get("loudness") or "none").lower()
     if preset not in loudness_module.PRESETS:
         raise HTTPException(400, f"Preset de sonoridad desconocido: {preset}")
+    chapters_payload = payload.get("chapters")
+    if isinstance(chapters_payload, list):
+        project["chapters"] = chapters_payload
     try:
         manifest = chapters_module.export_package(project, AUDIO_DIR, EXPORT_DIR, preset)
     except ValueError as exc:

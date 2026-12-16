@@ -48,6 +48,12 @@ export interface StudioClip {
   generatedAt?: string
 }
 
+export interface StudioChapter {
+  id: string
+  title: string
+  start: number
+}
+
 export interface StudioProject {
   id: string
   title: string
@@ -56,6 +62,7 @@ export interface StudioProject {
   characters: StudioCharacter[]
   tracks: StudioTrack[]
   clips: StudioClip[]
+  chapters?: StudioChapter[]
   createdAt: string
   updatedAt: string
 }

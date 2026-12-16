@@ -15,6 +15,7 @@ import type {
   PackageReport,
   PreflightReport,
   RenderResult,
+  StudioChapter,
   StudioCharacter,
   StudioClip,
   StudioHealth,
@@ -49,6 +50,7 @@ export default function StudioPage() {
   const [health, setHealth] = useState<StudioHealth | null>(null)
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null)
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null)
+  const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null)
   const [pps, setPps] = useState(64)
   const [generatingIds, setGeneratingIds] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState(false)
@@ -79,6 +81,10 @@ export default function StudioPage() {
   const selectedCharacter = useMemo(
     () => project?.characters.find((character) => character.id === selectedCharacterId) ?? null,
     [project, selectedCharacterId],
+  )
+  const selectedChapter = useMemo(
+    () => (project?.chapters ?? []).find((chapter) => chapter.id === selectedChapterId) ?? null,
+    [project, selectedChapterId],
   )
 
   const refreshProjects = useCallback(async () => {
@@ -206,6 +212,52 @@ export default function StudioPage() {
     } : prev)
   }, [])
 
+  const addChapter = useCallback((at?: number) => {
+    if (!project) return
+    const start = Math.max(0, Math.round((at ?? player.position) * 10) / 10)
+    const chapters = project.chapters ?? []
+    const existing = chapters.find((chapter) => Math.abs(chapter.start - start) < 0.05)
+    if (existing) {
+      setSelectedChapterId(existing.id)
+      setSelectedClipId(null)
+      setSelectedCharacterId(null)
+      toast.info('Ya hay un capítulo en ese punto')
+      return
+    }
+    const chapter: StudioChapter = {
+      id: `chap_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+      title: `Capítulo ${chapters.length + 1}`,
+      start,
+    }
+    setProject((prev) => prev ? {
+      ...prev,
+      chapters: [...(prev.chapters ?? []), chapter].sort((a, b) => a.start - b.start),
+    } : prev)
+    setSelectedChapterId(chapter.id)
+    setSelectedClipId(null)
+    setSelectedCharacterId(null)
+    toast.success(`Capítulo marcado en ${start.toFixed(1)} s`)
+  }, [player.position, project])
+
+  const updateChapter = useCallback((chapterId: string, fields: Partial<StudioChapter>) => {
+    setProject((prev) => {
+      if (!prev) return prev
+      const chapters = (prev.chapters ?? [])
+        .map((chapter) => (chapter.id === chapterId ? { ...chapter, ...fields } : chapter))
+        .sort((a, b) => a.start - b.start)
+      return { ...prev, chapters }
+    })
+  }, [])
+
+  const deleteChapter = useCallback((chapterId: string) => {
+    setProject((prev) => prev ? {
+      ...prev,
+      chapters: (prev.chapters ?? []).filter((chapter) => chapter.id !== chapterId),
+    } : prev)
+    if (selectedChapterId === chapterId) setSelectedChapterId(null)
+    toast.success('Capítulo eliminado')
+  }, [selectedChapterId])
+
   const createLine = useCallback(async (character: StudioCharacter, trackId = 'track_voice', start?: number) => {
     if (!project) return
     try {
@@ -222,6 +274,7 @@ export default function StudioPage() {
       setProject((prev) => prev ? { ...prev, clips: [...prev.clips, clip] } : prev)
       setSelectedClipId(clip.id)
       setSelectedCharacterId(character.id)
+      setSelectedChapterId(null)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo añadir la línea')
     }
@@ -270,6 +323,7 @@ export default function StudioPage() {
       setProject((prev) => prev ? { ...prev, characters: [...prev.characters, created] } : prev)
       setSelectedCharacterId(created.id)
       setSelectedClipId(null)
+      setSelectedChapterId(null)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo crear el personaje')
     }
@@ -367,7 +421,7 @@ export default function StudioPage() {
     setPackageOpen(true)
     setPackageLoading(true)
     try {
-      const report = await studioApi.package(project.id, loudness)
+      const report = await studioApi.package(project.id, loudness, project.chapters)
       setPackageReport(report)
     } catch (error) {
       setPackageReport(null)
@@ -485,6 +539,7 @@ export default function StudioPage() {
       setProject(next)
       setSelectedClipId(next.clips[0]?.id ?? null)
       setSelectedCharacterId(next.characters[0]?.id ?? null)
+      setSelectedChapterId(null)
       setRenderResult(null)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo abrir el proyecto')
@@ -500,6 +555,7 @@ export default function StudioPage() {
       setProject(created)
       setSelectedClipId(null)
       setSelectedCharacterId(null)
+      setSelectedChapterId(null)
       setRenderResult(null)
       await refreshProjects()
       toast.success('Proyecto creado')
@@ -515,6 +571,7 @@ export default function StudioPage() {
       setProject(demo)
       setSelectedClipId(demo.clips[0]?.id ?? null)
       setSelectedCharacterId(demo.characters[0]?.id ?? null)
+      setSelectedChapterId(null)
       setRenderResult(null)
       await refreshProjects()
       toast.success('Demo cargada')
@@ -573,6 +630,7 @@ export default function StudioPage() {
       setProject(created)
       setSelectedClipId(created.clips[0]?.id ?? null)
       setSelectedCharacterId(created.characters[0]?.id ?? null)
+      setSelectedChapterId(null)
       setRenderResult(null)
       setImportOpen(false)
       setImportText('')
@@ -610,6 +668,11 @@ export default function StudioPage() {
         player.toggle()
         return
       }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedChapterId) {
+        event.preventDefault()
+        deleteChapter(selectedChapterId)
+        return
+      }
       if ((event.key === 'Delete' || event.key === 'Backspace') && selectedClipId) {
         event.preventDefault()
         void deleteClip(selectedClipId)
@@ -625,7 +688,7 @@ export default function StudioPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [deleteClip, player, project, restoreHistory, selectedClipId, splitClipAt])
+  }, [deleteChapter, deleteClip, player, project, restoreHistory, selectedChapterId, selectedClipId, splitClipAt])
 
   if (loading) {
     return (
@@ -715,12 +778,14 @@ export default function StudioPage() {
             selectedCharacterId={selectedCharacterId}
             onSelectClip={(id) => {
               setSelectedClipId(id)
+              setSelectedChapterId(null)
               const clip = project.clips.find((item) => item.id === id)
               if (clip?.characterId) setSelectedCharacterId(clip.characterId)
             }}
             onSelectCharacter={(id) => {
               setSelectedCharacterId(id)
               setSelectedClipId(null)
+              setSelectedChapterId(null)
             }}
             onAddLine={() => void addLine('track_voice', player.position)}
             onAddCharacter={() => void addCharacter()}
@@ -730,7 +795,10 @@ export default function StudioPage() {
             <Timeline
               project={project}
               selectedClipId={selectedClipId}
-              onSelectClip={setSelectedClipId}
+              onSelectClip={(id) => {
+                setSelectedClipId(id)
+                if (id) setSelectedChapterId(null)
+              }}
               onUpdateClip={updateClip}
               onUpdateTrack={updateTrack}
               onAddLine={(trackId, start) => void addLine(trackId, start)}
@@ -750,6 +818,16 @@ export default function StudioPage() {
                 setDraggingClipId(null)
                 setDropTargetId(null)
               }}
+              selectedChapterId={selectedChapterId}
+              onSelectChapter={(id) => {
+                setSelectedChapterId(id)
+                if (id) {
+                  setSelectedClipId(null)
+                  setSelectedCharacterId(null)
+                }
+              }}
+              onAddChapter={(at) => addChapter(at)}
+              onUpdateChapter={updateChapter}
             />
           </main>
           <Inspector
@@ -769,6 +847,10 @@ export default function StudioPage() {
             onReplaceAudio={(clipId, file) => void replaceAudio(clipId, file)}
             playhead={player.position}
             onSplitClip={(clipId, at) => void splitClipAt(clipId, at)}
+            chapter={selectedChapter}
+            onUpdateChapter={updateChapter}
+            onDeleteChapter={deleteChapter}
+            onSeek={player.seek}
           />
         </div>
       ) : (

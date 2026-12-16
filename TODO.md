@@ -24,6 +24,7 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
       Detección por lista `chapters`, campo `chapter` o pausas de 2 s.
       Paquete con `chapters.json`, M4B, MP3 completo con ID3 CHAP/CTOC y MP3
       por capítulo. Usa ffmpeg (`imageio-ffmpeg` si falta). API, CLI, MCP y UI.
+      Marcadores manuales en la línea de tiempo (crear, mover, renombrar y eliminar).
 - [ ] **Ducking de música bajo la voz** — `studio/ducking.py`.
       Baja la música cuando hay diálogo. Usa el pipeline de render.
 - [ ] **QA texto contra audio (WER)** — `studio/qa.py`.

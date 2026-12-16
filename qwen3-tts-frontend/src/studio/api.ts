@@ -9,6 +9,7 @@ import type {
   StudioProject,
   StudioProjectSummary,
   StudioVoice,
+  StudioChapter,
   Chapter,
 } from './types'
 
@@ -105,10 +106,10 @@ export const studioApi = {
     ),
   chapters: (projectId: string) =>
     request<{ projectId: string; chapters: Chapter[] }>(`/api/projects/${projectId}/chapters`),
-  package: (projectId: string, loudness = 'none') =>
+  package: (projectId: string, loudness = 'none', chapters?: StudioChapter[]) =>
     request<PackageReport>(`/api/projects/${projectId}/package`, {
       method: 'POST',
-      body: JSON.stringify({ loudness }),
+      body: JSON.stringify(chapters ? { loudness, chapters } : { loudness }),
     }),
   preflight: (projectId: string, loudness = 'none') =>
     request<PreflightReport>(`/api/projects/${projectId}/preflight`, {

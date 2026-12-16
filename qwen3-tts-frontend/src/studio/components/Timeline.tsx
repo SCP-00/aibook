@@ -1,6 +1,8 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   AlertTriangle,
+  Bookmark,
+  BookmarkPlus,
   GripVertical,
   Loader2,
   Mic2,
@@ -16,7 +18,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { formatShort, formatTime, snap } from '../audio'
-import type { StudioClip, StudioProject, StudioTrack } from '../types'
+import type { StudioChapter, StudioClip, StudioProject, StudioTrack } from '../types'
 import { TRACK_HEIGHT } from '../types'
 import { Waveform } from './Waveform'
 
@@ -40,6 +42,10 @@ interface TimelineProps {
   onPps: (value: number) => void
   onClipDragStart?: (clipId: string) => void
   onClipDragEnd?: () => void
+  selectedChapterId: string | null
+  onSelectChapter: (id: string | null) => void
+  onAddChapter: (at: number) => void
+  onUpdateChapter: (id: string, fields: Partial<StudioChapter>) => void
 }
 
 const HEADER_WIDTH = 152
@@ -89,19 +95,27 @@ export function Timeline({
   onPps,
   onClipDragStart,
   onClipDragEnd,
+  selectedChapterId,
+  onSelectChapter,
+  onAddChapter,
+  onUpdateChapter,
 }: TimelineProps) {
   const dragRef = useRef<DragState | null>(null)
+  const chapterDragRef = useRef<{ id: string; startX: number; origStart: number } | null>(null)
+  const chapterMovedRef = useRef(false)
   const [dragPreview, setDragPreview] = useState<{ clipId: string; label: string } | null>(null)
   const contentWidth = Math.max(900, (total + 6) * pps)
   const step = pps >= 140 ? 1 : pps >= 70 ? 2 : pps >= 35 ? 5 : 10
   const ticks: number[] = []
   for (let value = 0; value <= total + 10; value += step) ticks.push(value)
   const characters = new Map(project.characters.map((character) => [character.id, character]))
+  const chapters = [...(project.chapters ?? [])].sort((a, b) => a.start - b.start)
 
   const beginDrag = (event: ReactPointerEvent, clip: StudioClip, mode: DragState['mode']) => {
     event.stopPropagation()
     event.preventDefault()
     onSelectClip(clip.id)
+    onSelectChapter(null)
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
     dragRef.current = {
       clipId: clip.id,
@@ -157,6 +171,34 @@ export function Timeline({
     }
   }
 
+  const beginChapterDrag = (event: ReactPointerEvent, chapter: StudioChapter) => {
+    event.stopPropagation()
+    event.preventDefault()
+    onSelectClip(null)
+    onSelectChapter(chapter.id)
+    chapterMovedRef.current = false
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    chapterDragRef.current = { id: chapter.id, startX: event.clientX, origStart: chapter.start }
+  }
+
+  const moveChapterDrag = (event: ReactPointerEvent) => {
+    const drag = chapterDragRef.current
+    if (!drag) return
+    const delta = (event.clientX - drag.startX) / pps
+    if (Math.abs(delta) > 0.01) chapterMovedRef.current = true
+    onUpdateChapter(drag.id, { start: Math.max(0, snap(drag.origStart + delta, 0.1)) })
+  }
+
+  const endChapterDrag = (event: ReactPointerEvent) => {
+    if (!chapterDragRef.current) return
+    chapterDragRef.current = null
+    try {
+      ;(event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId)
+    } catch {
+      // pointer already released
+    }
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#0a0d13]/60">
       <div className="studio-glass-bar z-10 flex h-11 shrink-0 items-center gap-2 px-3">
@@ -175,6 +217,14 @@ export function Timeline({
           title="Detener"
         >
           <Square className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onAddChapter(position)}
+          className="flex h-8 items-center gap-1 rounded-md border border-amber-300/25 px-2 text-[11px] text-amber-200 hover:bg-amber-400/10"
+          title="Marcar un capítulo en la posición del cursor"
+        >
+          <BookmarkPlus className="h-3.5 w-3.5" /> Capítulo
         </button>
         <div className="ml-2 font-mono text-sm tabular-nums text-slate-200">
           {formatShort(position)} <span className="text-slate-600">/</span> {formatShort(total)}
@@ -212,6 +262,57 @@ export function Timeline({
                   <span className="absolute left-1 top-1 font-mono text-[10px] text-slate-500">{formatShort(tick)}</span>
                 </div>
               ))}
+            </div>
+          </div>
+
+          <div className="flex h-9 border-b border-white/10 bg-amber-400/[0.03]">
+            <div className="sticky left-0 z-10 flex w-[152px] shrink-0 items-center gap-1.5 border-r border-white/10 bg-[#0f131b] px-3 text-[10px] uppercase tracking-widest text-slate-500">
+              <Bookmark className="h-3 w-3 text-amber-300" /> Capítulos
+            </div>
+            <div
+              className="relative cursor-crosshair"
+              style={{ width: contentWidth }}
+              onPointerDown={(event) => {
+                if ((event.target as HTMLElement).closest('[data-chapter-marker]')) return
+                const rect = event.currentTarget.getBoundingClientRect()
+                onSeek(Math.max(0, (event.clientX - rect.left) / pps))
+              }}
+            >
+              {ticks.map((tick) => (
+                <div key={tick} className="absolute top-0 h-full border-l border-white/5" style={{ left: tick * pps }} />
+              ))}
+              {chapters.map((chapter, index) => {
+                const selected = chapter.id === selectedChapterId
+                return (
+                  <div
+                    key={chapter.id}
+                    data-chapter-marker
+                    className={`absolute top-1 z-20 flex h-6 max-w-[180px] cursor-ew-resize select-none items-center gap-1 rounded-md border px-1.5 text-[10px] shadow-md ${
+                      selected
+                        ? 'border-amber-300/80 bg-amber-400/25 text-amber-50'
+                        : 'border-amber-300/30 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20'
+                    }`}
+                    style={{ left: chapter.start * pps }}
+                    title={`${chapter.title} · ${formatTime(chapter.start)} (arrastra para mover)`}
+                    onPointerDown={(event) => beginChapterDrag(event, chapter)}
+                    onPointerMove={moveChapterDrag}
+                    onPointerUp={endChapterDrag}
+                    onPointerCancel={endChapterDrag}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      if (chapterMovedRef.current) {
+                        chapterMovedRef.current = false
+                        return
+                      }
+                      onSelectChapter(chapter.id)
+                      onSeek(chapter.start)
+                    }}
+                  >
+                    <Bookmark className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{index + 1}. {chapter.title}</span>
+                  </div>
+                )
+              })}
             </div>
           </div>
 
@@ -279,10 +380,20 @@ export function Timeline({
                     const rect = event.currentTarget.getBoundingClientRect()
                     onAddLine(track.id, Math.max(0, (event.clientX - rect.left) / pps))
                   }}
-                  onPointerDown={() => onSelectClip(null)}
+                  onPointerDown={() => {
+                    onSelectClip(null)
+                    onSelectChapter(null)
+                  }}
                 >
                   {ticks.map((tick) => (
                     <div key={tick} className="absolute top-0 h-full border-l border-white/5" style={{ left: tick * pps }} />
+                  ))}
+                  {chapters.map((chapter) => (
+                    <div
+                      key={`chapter-line-${chapter.id}`}
+                      className="pointer-events-none absolute bottom-0 top-0 z-0 w-px bg-amber-300/20"
+                      style={{ left: chapter.start * pps }}
+                    />
                   ))}
                   {clips.map((clip) => {
                     const character = clip.characterId ? characters.get(clip.characterId) : undefined

@@ -43,6 +43,7 @@ La API guarda proyectos en `studio/data/projects`, audios en `studio/data/audio`
 - **Renderizar WAV**: mezcla todas las pistas con recortes, volumen y fundidos.
 - **Exportar SRT**: descarga los diálogos como subtítulos `SRT` (o `VTT` por API/CLI).
 - **Dividir en cursor**: parte un clip en dos en la posición del cursor; cada mitad conserva su audio y sus recortes.
+- **Capítulos manuales**: pulsa **Capítulo** en la barra de transporte para marcar la posición del cursor. Arrastra el marcador en la pista de capítulos para moverlo. En el inspector puedes cambiar el nombre, el inicio o eliminarlo. Se guardan en el proyecto y se usan al exportar el paquete.
 - **Proyectos como pestañas**: cambia de proyecto con un clic. Arrastra un clip por su asa a otra pestaña para moverlo (mantén `Alt` para copiarlo).
 - **Atajos**: `Espacio` reproduce o pausa, `Supr` elimina el clip seleccionado, `S` divide el clip en el cursor, `Ctrl+Z` deshace y `Ctrl+Shift+Z` rehace.
 - **Historial**: botones deshacer/rehacer en la barra superior. Cada proyecto guarda hasta 60 revisiones.
