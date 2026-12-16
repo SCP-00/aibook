@@ -120,16 +120,16 @@ export function TopBar({
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <span className={`flex items-center gap-1.5 text-[10px] ${health?.zonos.available ? 'text-emerald-400' : 'text-rose-400'}`}>
+        <span className={`flex items-center gap-1.5 whitespace-nowrap text-[10px] ${health?.zonos.available ? 'text-emerald-400' : 'text-rose-400'}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${health?.zonos.available ? 'bg-emerald-400' : 'bg-rose-400'}`} />
           ZONOS3 {health?.zonos.available ? 'conectado' : 'sin conexión'}
         </span>
-        <span className="w-16 text-right text-[10px] text-slate-500">{saving ? 'Guardando…' : 'Guardado'}</span>
+        <span className="w-14 shrink-0 whitespace-nowrap text-right text-[10px] text-slate-500">{saving ? 'Guardando…' : 'Guardado'}</span>
         <button
           type="button"
           onClick={onGeneratePending}
           disabled={!project || generatingCount > 0}
-          className="flex h-8 items-center gap-1.5 rounded-md border border-sky-400/30 bg-sky-400/10 px-2.5 text-[11px] font-medium text-sky-300 hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-sky-400/30 bg-sky-400/10 px-2.5 text-[11px] font-medium text-sky-300 hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {generatingCount > 0 ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           {generatingCount > 0 ? `Generando ${generatingCount}` : 'Generar pendientes'}
@@ -150,10 +150,11 @@ export function TopBar({
           type="button"
           onClick={onRender}
           disabled={!project || rendering}
-          className="flex h-8 items-center gap-1.5 rounded-md bg-sky-500 px-2.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+          title="Renderizar mezcla a WAV"
+          className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-sky-500 px-2.5 text-[11px] font-semibold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-          {rendering ? 'Mezclando…' : 'Renderizar WAV'}
+          {rendering ? 'Mezclando…' : 'Renderizar'}
         </button>
         {project ? (
           <a
