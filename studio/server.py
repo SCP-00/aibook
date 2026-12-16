@@ -794,11 +794,8 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
     clip["status"] = "generating"
     clip["error"] = None
     save_project(project)
-    before_take = None
     if clip.get("audio") and (AUDIO_DIR / clip["audio"]).exists():
-        before_take = take_store.snapshot(
-            project_id, clip_id, clip, AUDIO_DIR, source="before-regenerate",
-        )
+        take_store.snapshot(project_id, clip_id, clip, AUDIO_DIR, source="before-regenerate")
     try:
         async with _tts_lock:
             async with httpx.AsyncClient(timeout=240) as client:
@@ -825,8 +822,6 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
             "generatedAt": now_iso(),
             "audioSignature": rerender_module.clip_signature(clip),
         })
-        if before_take and not take_store.active_id(project_id, clip_id):
-            take_store.set_active(project_id, clip_id, before_take["id"])
         take_store.snapshot(
             project_id, clip_id, clip, AUDIO_DIR, source="generated", make_active=True,
         )

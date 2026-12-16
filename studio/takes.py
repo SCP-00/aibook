@@ -106,10 +106,10 @@ class TakeStore:
             "createdAt": now_iso(),
             "status": clip.get("status") or "ready",
             "text": str(clip.get("text") or ""),
-            "peaks": clip.get("peaks") or [],
         }
         for field in TAKE_FIELDS:
             take[field] = clip.get(field)
+        take["peaks"] = clip.get("peaks") or []
         entry["takes"].append(take)
         if make_active:
             entry["activeId"] = take_id
@@ -128,12 +128,6 @@ class TakeStore:
         self._save(project_id, data)
         return take
 
-    def get(self, project_id: str, clip_id: str, take_id: str) -> Optional[dict]:
-        entry = self.load(project_id)["clips"].get(clip_id)
-        if not entry:
-            return None
-        return next((item for item in entry.get("takes", []) if item.get("id") == take_id), None)
-
     def active_id(self, project_id: str, clip_id: str) -> Optional[str]:
         entry = self.load(project_id)["clips"].get(clip_id)
         return entry.get("activeId") if entry else None
@@ -149,8 +143,6 @@ class TakeStore:
         if not take:
             return None
         entry["takes"] = [item for item in takes if item.get("id") != take_id]
-        if entry.get("activeId") == take_id:
-            entry["activeId"] = None
         if not entry["takes"]:
             data["clips"].pop(clip_id, None)
         self._save(project_id, data)
@@ -180,12 +172,15 @@ class TakeStore:
 
 def clip_fields_from_take(take: dict) -> dict:
     """Fields to copy back into the clip when a take is activated."""
-    fields = {field: take.get(field) for field in TAKE_FIELDS if take.get(field) is not None or field in (
-        "trimStart", "trimEnd", "fadeIn", "fadeOut",
-    )}
+    skip = {"audio", "peaks", "sourceDuration", "trimStart", "trimEnd", "duration"}
+    fields = {
+        field: take.get(field)
+        for field in TAKE_FIELDS
+        if field not in skip and take.get(field) is not None
+    }
     fields["audio"] = take.get("audio")
     fields["peaks"] = take.get("peaks") or []
-    source = float(take.get("sourceDuration") or take.get("duration") or 1.0)
+    source = max(0.05, float(take.get("sourceDuration") or take.get("duration") or 1.0))
     trim_start = max(0.0, float(take.get("trimStart") or 0.0))
     trim_end = max(0.0, float(take.get("trimEnd") or 0.0))
     if trim_start + trim_end > source - 0.05:
