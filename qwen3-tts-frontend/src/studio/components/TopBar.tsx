@@ -1,5 +1,5 @@
-import { AudioLines, ChevronDown, Download, FileJson, Loader2, Plus, Sparkles, Wand2 } from 'lucide-react'
-import { audioUrl } from '../api'
+import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Plus, Sparkles, Wand2 } from 'lucide-react'
+import { audioUrl, subtitlesUrl } from '../api'
 import type { RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
 
 interface TopBarProps {
@@ -34,7 +34,7 @@ export function TopBar({
   onRender,
 }: TopBarProps) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-white/10 bg-[#0d1118] px-3">
+    <header className="studio-glass studio-glass-bar z-20 flex h-14 shrink-0 items-center gap-3 px-3">
       <div className="flex items-center gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-violet-500 text-slate-950">
           <AudioLines className="h-4 w-4" />
@@ -109,6 +109,16 @@ export function TopBar({
           {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
           {rendering ? 'Mezclando…' : 'Renderizar WAV'}
         </button>
+        {project ? (
+          <a
+            href={subtitlesUrl(project.id)}
+            download={`${project.id}.srt`}
+            className="flex h-8 items-center gap-1 rounded-md border border-white/10 px-2 text-[11px] text-slate-300 hover:bg-white/5"
+            title="Exportar subtítulos SRT"
+          >
+            <FileText className="h-3.5 w-3.5" /> SRT
+          </a>
+        ) : null}
         {renderResult ? (
           <a
             href={audioUrl(renderResult.filename)}

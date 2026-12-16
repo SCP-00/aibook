@@ -1,0 +1,200 @@
+/* AIbook Studio — Liquid Glass design layer.
+   Apply glass to chrome and controls, keep waveforms and dense lists readable. */
+
+.studio-shell {
+  background:
+    radial-gradient(1100px 560px at 10% -12%, rgba(56, 189, 248, 0.18), transparent 60%),
+    radial-gradient(900px 620px at 112% 4%, rgba(167, 139, 250, 0.16), transparent 56%),
+    radial-gradient(820px 520px at 50% 118%, rgba(52, 211, 153, 0.1), transparent 60%),
+    #06080d;
+}
+
+.studio-glass,
+.studio-glass-strong,
+.studio-glass-bar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0) 55%),
+    rgba(12, 16, 24, 0.56);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 18px 48px -22px rgba(0, 0, 0, 0.68);
+}
+
+.studio-glass-strong {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 45%),
+    rgba(11, 15, 22, 0.66);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+
+.studio-glass-bar {
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0;
+  box-shadow: 0 10px 30px -22px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.studio-card {
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 60%),
+    rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: border-color 140ms ease-out, background-color 140ms ease-out,
+    transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease-out;
+}
+
+/* Rounded corners across Studio (scoped so the rest of the app is unchanged). */
+.studio-shell .rounded-md {
+  border-radius: 12px;
+}
+.studio-shell .rounded-lg {
+  border-radius: 16px;
+}
+.studio-shell .rounded-xl {
+  border-radius: 20px;
+}
+
+/* Smooth control transitions */
+.studio-shell button,
+.studio-shell a,
+.studio-shell input,
+.studio-shell select,
+.studio-shell textarea {
+  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out,
+    box-shadow 160ms ease-out, transform 160ms cubic-bezier(0.2, 0, 0, 1), opacity 140ms ease-out;
+}
+
+.studio-lift:hover {
+  transform: translateY(-1px);
+}
+.studio-lift:active {
+  transform: scale(0.98);
+}
+
+/* Timeline clips */
+.studio-clip {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease-out,
+    border-color 140ms ease-out, left 160ms cubic-bezier(0.2, 0, 0, 1),
+    width 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+.studio-clip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.75);
+}
+.studio-clip-dragging {
+  transition: none !important;
+  z-index: 30;
+  cursor: grabbing;
+  transform: scale(1.015);
+  box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.85);
+}
+
+/* Project tabs (browser-like) */
+.studio-project-tab {
+  transition: background-color 140ms ease-out, border-color 140ms ease-out,
+    transform 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease-out, color 140ms ease-out;
+}
+.studio-project-tab:hover {
+  transform: translateY(-1px);
+}
+.studio-project-tab-drop {
+  border-color: rgba(125, 211, 252, 0.85) !important;
+  background-color: rgba(56, 189, 248, 0.16) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18), 0 14px 30px -16px rgba(56, 189, 248, 0.6);
+  transform: translateY(-2px);
+}
+
+/* Animations */
+@keyframes studioEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.studio-enter {
+  animation: studioEnter 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes studioModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.studio-modal {
+  animation: studioModalIn 230ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes studioOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.studio-overlay {
+  animation: studioOverlayIn 180ms ease-out both;
+}
+
+@keyframes studioTabIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.studio-tab-in {
+  animation: studioTabIn 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* Accessibility and fallbacks */
+@media (prefers-reduced-motion: reduce) {
+  .studio-shell *,
+  .studio-shell *::before,
+  .studio-shell *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .studio-lift:hover,
+  .studio-clip:hover,
+  .studio-clip-dragging,
+  .studio-project-tab:hover,
+  .studio-project-tab-drop {
+    transform: none !important;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .studio-glass,
+  .studio-glass-strong,
+  .studio-glass-bar {
+    background: rgba(11, 16, 22, 0.94);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .studio-glass,
+  .studio-glass-strong,
+  .studio-glass-bar {
+    background: #0b1016;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

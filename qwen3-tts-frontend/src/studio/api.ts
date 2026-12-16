@@ -33,6 +33,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const audioUrl = (filename: string) => `${BASE}/api/audio/${filename}`
 
+export const subtitlesUrl = (projectId: string, format: 'srt' | 'vtt' = 'srt') =>
+  `${BASE}/api/projects/${projectId}/subtitles?format=${format}`
+
 export const studioApi = {
   health: () => request<StudioHealth>('/api/health'),
   voices: () => request<StudioVoice[]>('/api/voices'),
@@ -81,4 +84,14 @@ export const studioApi = {
     ),
   render: (projectId: string) =>
     request<RenderResult>(`/api/projects/${projectId}/render`, { method: 'POST', body: '{}' }),
+  splitClip: (projectId: string, clipId: string, at: number) =>
+    request<{ left: StudioClip; right: StudioClip }>(
+      `/api/projects/${projectId}/clips/${clipId}/split`,
+      { method: 'POST', body: JSON.stringify({ at }) },
+    ),
+  transferClip: (projectId: string, clipId: string, targetProjectId: string, mode: 'move' | 'copy' = 'move') =>
+    request<{ mode: 'move' | 'copy'; clip: StudioClip }>(
+      `/api/projects/${projectId}/clips/${clipId}/transfer`,
+      { method: 'POST', body: JSON.stringify({ targetProjectId, mode }) },
+    ),
 }

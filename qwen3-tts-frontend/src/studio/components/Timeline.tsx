@@ -1,6 +1,7 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   AlertTriangle,
+  GripVertical,
   Loader2,
   Mic2,
   Music2,
@@ -14,7 +15,7 @@ import {
   Waves,
   Zap,
 } from 'lucide-react'
-import { formatShort, snap } from '../audio'
+import { formatShort, formatTime, snap } from '../audio'
 import type { StudioClip, StudioProject, StudioTrack } from '../types'
 import { TRACK_HEIGHT } from '../types'
 import { Waveform } from './Waveform'
@@ -37,6 +38,8 @@ interface TimelineProps {
   onSeek: (value: number) => void
   pps: number
   onPps: (value: number) => void
+  onClipDragStart?: (clipId: string) => void
+  onClipDragEnd?: () => void
 }
 
 const HEADER_WIDTH = 152
@@ -84,8 +87,11 @@ export function Timeline({
   onSeek,
   pps,
   onPps,
+  onClipDragStart,
+  onClipDragEnd,
 }: TimelineProps) {
   const dragRef = useRef<DragState | null>(null)
+  const [dragPreview, setDragPreview] = useState<{ clipId: string; label: string } | null>(null)
   const contentWidth = Math.max(900, (total + 6) * pps)
   const step = pps >= 140 ? 1 : pps >= 70 ? 2 : pps >= 35 ? 5 : 10
   const ticks: number[] = []
@@ -113,7 +119,9 @@ export function Timeline({
     if (!drag) return
     const delta = (event.clientX - drag.startX) / pps
     if (drag.mode === 'move') {
-      onUpdateClip(drag.clipId, { start: Math.max(0, snap(drag.origStart + delta)) })
+      const start = Math.max(0, snap(drag.origStart + delta))
+      onUpdateClip(drag.clipId, { start })
+      setDragPreview({ clipId: drag.clipId, label: `Inicio ${formatTime(start)} · mover` })
       return
     }
     if (drag.mode === 'right') {
@@ -122,6 +130,8 @@ export function Timeline({
         snap(drag.origTrimEnd - delta),
       ))
       onUpdateClip(drag.clipId, { trimEnd })
+      const duration = Math.max(0.05, drag.sourceDuration - drag.origTrimStart - trimEnd)
+      setDragPreview({ clipId: drag.clipId, label: `Fin ${formatTime(drag.origStart + duration)} · ${duration.toFixed(2)} s` })
       return
     }
     let trimStart = Math.max(0, Math.min(
@@ -133,10 +143,13 @@ export function Timeline({
       trimStart = Math.max(0, drag.origTrimStart - drag.origStart)
     }
     onUpdateClip(drag.clipId, { trimStart, start })
+    const duration = Math.max(0.05, drag.sourceDuration - trimStart - drag.origTrimEnd)
+    setDragPreview({ clipId: drag.clipId, label: `Inicio ${formatTime(start)} · ${duration.toFixed(2)} s` })
   }
 
   const endDrag = (event: ReactPointerEvent) => {
     dragRef.current = null
+    setDragPreview(null)
     try {
       ;(event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId)
     } catch {
@@ -145,8 +158,8 @@ export function Timeline({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#0b0e14]">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/5 px-3">
+    <div className="flex min-h-0 flex-1 flex-col bg-[#0a0d13]/60">
+      <div className="studio-glass-bar z-10 flex h-11 shrink-0 items-center gap-2 px-3">
         <button
           type="button"
           onClick={onTogglePlay}
@@ -279,7 +292,9 @@ export function Timeline({
                     return (
                       <div
                         key={clip.id}
-                        className={`group absolute top-2 overflow-hidden rounded-md border text-left shadow-lg transition-shadow ${
+                        className={`group absolute top-2 overflow-hidden rounded-lg border text-left shadow-lg ${
+                          dragPreview?.clipId === clip.id ? 'studio-clip-dragging' : 'studio-clip'
+                        } ${
                           selected ? 'border-white ring-1 ring-white/70' : 'border-black/40 hover:border-white/40'
                         }`}
                         style={{
@@ -303,9 +318,29 @@ export function Timeline({
                           <span className="truncate text-[10px] font-semibold" style={{ color }}>
                             {character?.name ?? clip.type}
                           </span>
-                          {generating ? <Loader2 className="ml-auto h-3 w-3 shrink-0 animate-spin text-sky-300" /> : null}
-                          {clip.status === 'error' ? <AlertTriangle className="ml-auto h-3 w-3 shrink-0 text-rose-300" /> : null}
+                          {generating ? <Loader2 className="ml-1 h-3 w-3 shrink-0 animate-spin text-sky-300" /> : null}
+                          {clip.status === 'error' ? <AlertTriangle className="ml-1 h-3 w-3 shrink-0 text-rose-300" /> : null}
+                          <div
+                            draggable
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onDragStart={(event) => {
+                              event.stopPropagation()
+                              event.dataTransfer.effectAllowed = 'move'
+                              event.dataTransfer.setData('text/aibook-clip', clip.id)
+                              onClipDragStart?.(clip.id)
+                            }}
+                            onDragEnd={() => onClipDragEnd?.()}
+                            className="ml-auto cursor-grab rounded p-0.5 text-slate-400 opacity-0 transition hover:bg-white/10 hover:text-slate-100 group-hover:opacity-100 active:cursor-grabbing"
+                            title="Arrastra a otra pestaña de proyecto (Alt = copiar)"
+                          >
+                            <GripVertical className="h-3 w-3" />
+                          </div>
                         </div>
+                        {dragPreview?.clipId === clip.id ? (
+                          <div className="pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-sky-300/40 bg-[#0b1220]/90 px-2 py-0.5 text-[9px] font-medium text-sky-200 shadow-lg">
+                            {dragPreview.label}
+                          </div>
+                        ) : null}
                         <div className="absolute inset-x-0 bottom-0 top-5">
                           <Waveform
                             peaks={clip.peaks}

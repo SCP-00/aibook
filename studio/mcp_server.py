@@ -201,6 +201,47 @@ TOOLS = [
             "required": ["project_id"],
         },
     },
+    {
+        "name": "export_subtitles",
+        "description": "Exporta los diálogos a subtítulos SRT o VTT. Devuelve el texto o lo guarda en output_path.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "format": {"type": "string", "enum": ["srt", "vtt"], "default": "srt"},
+                "output_path": {"type": "string"},
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "split_line",
+        "description": "Divide un clip en dos en un segundo absoluto de la línea de tiempo.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "clip_id": {"type": "string"},
+                "at": {"type": "number", "description": "Segundo absoluto de la línea de tiempo"},
+            },
+            "required": ["project_id", "clip_id", "at"],
+        },
+    },
+    {
+        "name": "move_line",
+        "description": "Mueve o copia un clip (con su audio) a otro proyecto.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "clip_id": {"type": "string"},
+                "target_project_id": {"type": "string"},
+                "mode": {"type": "string", "enum": ["move", "copy"], "default": "move"},
+                "start": {"type": "number"},
+            },
+            "required": ["project_id", "clip_id", "target_project_id"],
+        },
+    },
 ]
 
 
@@ -302,6 +343,19 @@ def call_tool(name: str, args: dict) -> dict:
             target = client.download(result["url"], args["output_path"])
             result["saved_to"] = str(target)
         return tool_result(result)
+    if name == "export_subtitles":
+        text = client.subtitles(args["project_id"], args.get("format", "srt"))
+        if args.get("output_path"):
+            Path(args["output_path"]).write_text(text, encoding="utf-8")
+            return tool_result({"saved_to": args["output_path"], "characters": len(text)})
+        return tool_result(text)
+    if name == "split_line":
+        return tool_result(client.split_clip(args["project_id"], args["clip_id"], float(args["at"])))
+    if name == "move_line":
+        return tool_result(client.transfer_clip(
+            args["project_id"], args["clip_id"], args["target_project_id"],
+            args.get("mode", "move"), args.get("start"),
+        ))
     return tool_result(f"Herramienta desconocida: {name}", True)
 
 

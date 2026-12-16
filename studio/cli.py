@@ -226,6 +226,35 @@ def cmd_export(args) -> None:
         emit(project, True)
 
 
+def cmd_subtitles(args) -> None:
+    text = client.subtitles(args.project, args.format)
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"{args.format.upper()} -> {args.output}")
+    else:
+        print(text)
+
+
+def cmd_split(args) -> None:
+    result = client.split_clip(args.project, args.clip, args.at)
+    if args.json:
+        emit(result, True)
+        return
+    left, right = result["left"], result["right"]
+    print(f"Dividido en {fmt_time(args.at)}")
+    print(f"  izquierda {left['id']}  {fmt_time(left['start'])} → {fmt_time(left['start'] + left['duration'])}  {str(left.get('text') or '')[:50]}")
+    print(f"  derecha   {right['id']}  {fmt_time(right['start'])} → {fmt_time(right['start'] + right['duration'])}  {str(right.get('text') or '')[:50]}")
+
+
+def cmd_move(args) -> None:
+    result = client.transfer_clip(args.project, args.clip, args.to, args.mode, args.start)
+    if args.json:
+        emit(result, True)
+        return
+    action = "Copiado" if result.get("mode") == "copy" else "Movido"
+    print(f"{action} {args.clip} → {args.to} (nuevo id: {result['clip']['id']})")
+
+
 def cmd_upload(args) -> None:
     emit(client.upload_audio(args.project, args.track, args.file, args.start, args.name), args.json)
 
@@ -378,6 +407,26 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("project")
     export.add_argument("-o", "--output")
     export.set_defaults(func=cmd_export)
+
+    subtitles = sub.add_parser("subtitles", parents=[common], help="Exporta subtítulos de los diálogos")
+    subtitles.add_argument("project")
+    subtitles.add_argument("--format", default="srt", choices=["srt", "vtt"])
+    subtitles.add_argument("-o", "--output")
+    subtitles.set_defaults(func=cmd_subtitles)
+
+    split = sub.add_parser("split-line", parents=[common], help="Divide un clip en el segundo indicado")
+    split.add_argument("project")
+    split.add_argument("clip")
+    split.add_argument("--at", type=float, required=True, help="Segundo absoluto de la línea de tiempo")
+    split.set_defaults(func=cmd_split)
+
+    move = sub.add_parser("move-line", parents=[common], help="Mueve o copia un clip a otro proyecto")
+    move.add_argument("project")
+    move.add_argument("clip")
+    move.add_argument("--to", required=True, help="ID del proyecto destino")
+    move.add_argument("--mode", choices=["move", "copy"], default="move")
+    move.add_argument("--start", type=float)
+    move.set_defaults(func=cmd_move)
 
     upload = sub.add_parser("upload", parents=[common], help="Sube un WAV a una pista")
     upload.add_argument("project")

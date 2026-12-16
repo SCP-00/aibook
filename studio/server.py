@@ -32,7 +32,7 @@ import httpx
 import numpy as np
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("STUDIO_DATA_DIR", BASE_DIR / "data"))
@@ -176,6 +176,18 @@ def list_projects() -> list[dict]:
     return items
 
 
+def audio_in_use(filename: str) -> bool:
+    """Return True if any project still references this audio file."""
+    for path in PROJECT_DIR.glob("*.json"):
+        try:
+            project = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if any(clip.get("audio") == filename for clip in project.get("clips", [])):
+            return True
+    return False
+
+
 def read_wav_bytes(raw: bytes) -> tuple[np.ndarray, int]:
     with wave.open(io.BytesIO(raw), "rb") as wf:
         channels = wf.getnchannels()
@@ -234,6 +246,46 @@ def peaks_of(data: np.ndarray, buckets: int = 420) -> list[float]:
 def estimate_duration(text: str) -> float:
     words = len(str(text or "").split())
     return round(max(1.2, words / 2.6 + 0.35), 2)
+
+
+def subtitle_clips(project: dict) -> list[dict]:
+    clips = [
+        clip for clip in project.get("clips", [])
+        if clip.get("type") in ("dialogue", "narration", "thought")
+        and str(clip.get("text") or "").strip()
+    ]
+    clips.sort(key=lambda clip: float(clip.get("start", 0)))
+    return clips
+
+
+def srt_timestamp(seconds: float, sep: str = ",") -> str:
+    millis = int(round(max(0.0, float(seconds or 0)) * 1000))
+    hours, millis = divmod(millis, 3_600_000)
+    minutes, millis = divmod(millis, 60_000)
+    secs, millis = divmod(millis, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}{sep}{millis:03d}"
+
+
+def build_srt(project: dict) -> str:
+    blocks = []
+    for index, clip in enumerate(subtitle_clips(project), 1):
+        start = float(clip.get("start", 0))
+        end = start + float(clip.get("duration", 0))
+        text = str(clip.get("text") or "").strip()
+        blocks.append(f"{index}\n{srt_timestamp(start)} --> {srt_timestamp(end)}\n{text}\n")
+    return "\n".join(blocks)
+
+
+def build_vtt(project: dict) -> str:
+    lines = ["WEBVTT", ""]
+    for clip in subtitle_clips(project):
+        start = float(clip.get("start", 0))
+        end = start + float(clip.get("duration", 0))
+        text = str(clip.get("text") or "").strip()
+        lines.append(f"{srt_timestamp(start, '.')} --> {srt_timestamp(end, '.')}")
+        lines.append(text)
+        lines.append("")
+    return "\n".join(lines)
 
 
 def find_character(project: dict, character_id: Optional[str]) -> Optional[dict]:
@@ -604,11 +656,9 @@ async def delete_clip(project_id: str, clip_id: str) -> None:
     project = load_project(project_id)
     clip = find_clip(project, clip_id)
     project["clips"] = [c for c in project["clips"] if c.get("id") != clip_id]
-    if clip.get("audio"):
-        used = any(c.get("audio") == clip["audio"] for c in project["clips"])
-        if not used:
-            (AUDIO_DIR / clip["audio"]).unlink(missing_ok=True)
     save_project(project)
+    if clip.get("audio") and not audio_in_use(clip["audio"]):
+        (AUDIO_DIR / clip["audio"]).unlink(missing_ok=True)
     return None
 
 
@@ -786,6 +836,111 @@ async def render_project(project_id: str, payload: dict = Body(default={})) -> d
         "duration": duration,
         "size": (EXPORT_DIR / filename).stat().st_size,
     }
+
+
+@app.get("/api/projects/{project_id}/subtitles")
+async def export_subtitles(project_id: str, format: str = Query("srt")) -> Response:
+    project = load_project(project_id)
+    fmt = str(format or "srt").lower()
+    if fmt == "srt":
+        content = build_srt(project)
+    elif fmt == "vtt":
+        content = build_vtt(project)
+    else:
+        raise HTTPException(400, "Formato no soportado (usa srt o vtt)")
+    return Response(content, media_type="text/plain; charset=utf-8")
+
+
+@app.post("/api/projects/{project_id}/clips/{clip_id}/split", status_code=201)
+async def split_clip(project_id: str, clip_id: str, payload: dict = Body(...)) -> dict:
+    project = load_project(project_id)
+    clip = find_clip(project, clip_id)
+    if "at" not in payload:
+        raise HTTPException(400, "Falta el segundo de corte 'at'")
+    at = float(payload["at"])
+    original = dict(clip)
+    start = float(original.get("start", 0))
+    duration = float(original.get("duration", 0))
+    if at <= start + 0.05 or at >= start + duration - 0.05:
+        raise HTTPException(400, "El corte debe estar dentro del clip")
+    offset = at - start
+    ratio = offset / duration if duration > 0 else 0.5
+    words = str(original.get("text") or "").split()
+    if len(words) > 1:
+        cut = min(max(1, int(round(len(words) * ratio))), len(words) - 1)
+        left_text = " ".join(words[:cut])
+        right_text = " ".join(words[cut:])
+    else:
+        left_text = str(original.get("text") or "")
+        right_text = left_text
+
+    left = clip
+    right = {**original}
+    right["id"] = new_id("clip")
+    right["start"] = round(at, 3)
+    right["duration"] = round(duration - offset, 3)
+    right["text"] = right_text
+    right["fadeIn"] = 0.0
+    left["text"] = left_text
+    left["duration"] = round(offset, 3)
+    left["fadeOut"] = 0.0
+
+    if original.get("audio"):
+        source_duration = float(original.get("sourceDuration", duration))
+        old_trim_start = float(original.get("trimStart", 0))
+        old_trim_end = float(original.get("trimEnd", 0))
+        split_point = old_trim_start + offset
+        left["trimEnd"] = round(max(0.0, source_duration - split_point), 3)
+        right["trimStart"] = round(split_point, 3)
+        right["trimEnd"] = old_trim_end
+    else:
+        left["trimStart"] = 0.0
+        left["trimEnd"] = 0.0
+        left["sourceDuration"] = round(offset, 3)
+        right["trimStart"] = 0.0
+        right["trimEnd"] = 0.0
+        right["sourceDuration"] = round(duration - offset, 3)
+
+    project["clips"].append(right)
+    save_project(project)
+    return {"left": left, "right": right}
+
+
+@app.post("/api/projects/{project_id}/clips/{clip_id}/transfer", status_code=201)
+async def transfer_clip(project_id: str, clip_id: str, payload: dict = Body(...)) -> dict:
+    """Move or copy a clip (with its audio) to another project."""
+    source = load_project(project_id)
+    clip = find_clip(source, clip_id)
+    target_id = str(payload.get("targetProjectId") or "").strip()
+    if not target_id:
+        raise HTTPException(400, "Falta targetProjectId")
+    if target_id == project_id:
+        raise HTTPException(400, "El proyecto destino debe ser diferente")
+    target = load_project(target_id)
+    mode = str(payload.get("mode") or "move").lower()
+    if mode not in ("move", "copy"):
+        raise HTTPException(400, "mode debe ser move o copy")
+
+    track_id = clip.get("trackId")
+    target_tracks = {track["id"]: track for track in target.get("tracks", [])}
+    if track_id not in target_tracks:
+        source_track = next((t for t in source.get("tracks", []) if t.get("id") == track_id), None)
+        kind = source_track.get("kind") if source_track else "voice"
+        match = next((t for t in target.get("tracks", []) if t.get("kind") == kind), None)
+        track_id = (match or {}).get("id") or "track_voice"
+
+    new_clip = {**clip}
+    new_clip["id"] = new_id("clip")
+    new_clip["trackId"] = track_id
+    if payload.get("start") is not None:
+        new_clip["start"] = max(0.0, round(float(payload["start"]), 3))
+    target.setdefault("clips", []).append(new_clip)
+    save_project(target)
+
+    if mode == "move":
+        source["clips"] = [c for c in source["clips"] if c.get("id") != clip_id]
+        save_project(source)
+    return {"mode": mode, "clip": new_clip}
 
 
 @app.get("/api/audio/{filename}")

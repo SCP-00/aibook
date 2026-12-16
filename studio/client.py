@@ -125,6 +125,20 @@ class StudioClient:
     def render(self, project_id: str) -> dict:
         return self._request("POST", f"/api/projects/{project_id}/render", {})
 
+    def subtitles(self, project_id: str, fmt: str = "srt") -> str:
+        data = self._request("GET", f"/api/projects/{project_id}/subtitles?format={fmt}")
+        return data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else str(data)
+
+    def split_clip(self, project_id: str, clip_id: str, at: float) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/clips/{clip_id}/split", {"at": at})
+
+    def transfer_clip(self, project_id: str, clip_id: str, target_project_id: str,
+                      mode: str = "move", start: Optional[float] = None) -> dict:
+        payload: dict[str, Any] = {"targetProjectId": target_project_id, "mode": mode}
+        if start is not None:
+            payload["start"] = start
+        return self._request("POST", f"/api/projects/{project_id}/clips/{clip_id}/transfer", payload)
+
     def download(self, url: str, output: str) -> Path:
         if url.startswith("/"):
             url = f"{self.base_url}{url}"

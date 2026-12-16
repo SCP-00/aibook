@@ -3,6 +3,7 @@ import { AudioLines, Loader2, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { studioApi } from './api'
 import { fileToWav } from './audio'
+import './studio.css'
 import { useStudioPlayer } from './useStudioPlayer'
 import { Inspector } from './components/Inspector'
 import { LeftPanel } from './components/LeftPanel'
@@ -51,6 +52,8 @@ export default function StudioPage() {
   const [importText, setImportText] = useState('')
   const [importing, setImporting] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const readyRef = useRef(false)
   const player = useStudioPlayer(project)
 
@@ -365,6 +368,21 @@ export default function StudioPage() {
     }
   }, [project])
 
+  const splitClipAt = useCallback(async (clipId: string, at: number) => {
+    if (!project) return
+    try {
+      const result = await studioApi.splitClip(project.id, clipId, at)
+      setProject((prev) => prev ? {
+        ...prev,
+        clips: prev.clips.map((item) => (item.id === clipId ? result.left : item)).concat(result.right),
+      } : prev)
+      setSelectedClipId(result.right.id)
+      toast.success('Clip dividido')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo dividir el clip')
+    }
+  }, [project])
+
   const deleteClip = useCallback(async (clipId: string) => {
     if (!project) return
     try {
@@ -441,6 +459,24 @@ export default function StudioPage() {
     }
   }, [refreshProjects])
 
+  const transferClipTo = useCallback(async (clipId: string, targetProjectId: string, mode: 'move' | 'copy') => {
+    if (!project || targetProjectId === project.id) return
+    try {
+      await studioApi.transferClip(project.id, clipId, targetProjectId, mode)
+      if (mode === 'move') {
+        setProject((prev) => prev ? { ...prev, clips: prev.clips.filter((item) => item.id !== clipId) } : prev)
+        if (selectedClipId === clipId) setSelectedClipId(null)
+      }
+      await refreshProjects()
+      const target = projects.find((item) => item.id === targetProjectId)
+      toast.success(mode === 'copy'
+        ? `Clip copiado a ${target?.title ?? 'otro proyecto'}`
+        : `Clip movido a ${target?.title ?? 'otro proyecto'}`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo mover el clip')
+    }
+  }, [project, projects, refreshProjects, selectedClipId])
+
   const importScript = useCallback(async () => {
     setImporting(true)
     try {
@@ -467,16 +503,43 @@ export default function StudioPage() {
     void player.play(clip.start)
   }, [player])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+      if (event.code === 'Space') {
+        event.preventDefault()
+        player.toggle()
+        return
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedClipId) {
+        event.preventDefault()
+        void deleteClip(selectedClipId)
+        return
+      }
+      if ((event.key === 's' || event.key === 'S') && selectedClipId && project) {
+        const clip = project.clips.find((item) => item.id === selectedClipId)
+        if (clip && player.position > clip.start + 0.05 && player.position < clip.start + clip.duration - 0.05) {
+          event.preventDefault()
+          void splitClipAt(selectedClipId, player.position)
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [deleteClip, player, project, selectedClipId, splitClipAt])
+
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#080a0f] text-slate-300">
+      <div className="studio-shell flex h-screen items-center justify-center text-slate-300">
         <Loader2 className="mr-2 h-5 w-5 animate-spin text-sky-400" /> Cargando AIbook Studio…
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#080a0f] text-slate-100">
+    <div className="studio-shell flex h-screen flex-col overflow-hidden text-slate-100">
       <TopBar
         projects={projects}
         project={project}
@@ -492,6 +555,50 @@ export default function StudioPage() {
         onGeneratePending={() => void generatePending()}
         onRender={() => void render()}
       />
+
+      {project ? (
+        <div className="studio-glass studio-glass-bar z-10 flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto px-3">
+          {projects.map((item) => {
+            const active = item.id === project.id
+            const isDrop = dropTargetId === item.id && draggingClipId !== null && item.id !== project.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => void selectProject(item.id)}
+                onDragOver={(event) => {
+                  if (!draggingClipId || item.id === project.id) return
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = event.altKey ? 'copy' : 'move'
+                  setDropTargetId(item.id)
+                }}
+                onDragLeave={() => setDropTargetId((prev) => (prev === item.id ? null : prev))}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  const clipId = draggingClipId || event.dataTransfer.getData('text/aibook-clip')
+                  const mode = event.altKey ? 'copy' : 'move'
+                  setDropTargetId(null)
+                  setDraggingClipId(null)
+                  if (clipId && item.id !== project.id) void transferClipTo(clipId, item.id, mode)
+                }}
+                className={`studio-project-tab flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] ${
+                  active
+                    ? 'border-sky-300/60 bg-sky-400/15 text-sky-100'
+                    : 'border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/25 hover:bg-white/[0.07]'
+                } ${isDrop ? 'studio-project-tab-drop' : ''}`}
+                title={`${item.title} · ${item.clipCount} clips`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-sky-300' : 'bg-slate-600'}`} />
+                <span className="max-w-[140px] truncate">{item.title}</span>
+                <span className="text-[9px] text-slate-500">{item.clipCount}</span>
+              </button>
+            )
+          })}
+          <span className="ml-auto hidden shrink-0 pl-3 text-[9px] text-slate-500 md:block">
+            Arrastra un clip a una pestaña para moverlo · Alt = copiar
+          </span>
+        </div>
+      ) : null}
 
       {project ? (
         <div className="flex min-h-0 flex-1">
@@ -532,6 +639,11 @@ export default function StudioPage() {
               onSeek={player.seek}
               pps={pps}
               onPps={setPps}
+              onClipDragStart={(clipId) => setDraggingClipId(clipId)}
+              onClipDragEnd={() => {
+                setDraggingClipId(null)
+                setDropTargetId(null)
+              }}
             />
           </main>
           <Inspector
@@ -549,11 +661,13 @@ export default function StudioPage() {
             onAddLineForCharacter={(characterId) => void addLineForCharacter(characterId)}
             onDuplicateClip={(clip) => void duplicateClip(clip)}
             onReplaceAudio={(clipId, file) => void replaceAudio(clipId, file)}
+            playhead={player.position}
+            onSplitClip={(clipId, at) => void splitClipAt(clipId, at)}
           />
         </div>
       ) : (
         <div className="flex flex-1 items-center justify-center">
-          <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#0d1118] p-6 text-center">
+          <div className="studio-glass studio-modal w-full max-w-md rounded-xl p-6 text-center">
             <AudioLines className="mx-auto h-8 w-8 text-sky-400" />
             <h1 className="mt-3 text-lg font-semibold">AIbook Studio</h1>
             <p className="mt-1 text-xs text-slate-400">
@@ -579,7 +693,7 @@ export default function StudioPage() {
         </div>
       )}
 
-      <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-white/10 bg-[#0d1118] px-3 text-[10px] text-slate-500">
+      <footer className="studio-glass studio-glass-bar flex h-7 shrink-0 items-center gap-3 px-3 text-[10px] text-slate-500">
         <span>{project?.id ?? 'sin proyecto'}</span>
         <span>{project?.clips.length ?? 0} clips</span>
         <span>{player.total.toFixed(1)} s</span>
@@ -588,11 +702,11 @@ export default function StudioPage() {
 
       {importOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          className="studio-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           onClick={() => setImportOpen(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-xl border border-white/10 bg-[#0d1118] p-4 shadow-2xl"
+            className="studio-glass-strong studio-modal w-full max-w-2xl rounded-xl p-4 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-2 flex items-center">

@@ -41,6 +41,11 @@ La API guarda proyectos en `studio/data/projects`, audios en `studio/data/audio`
 - **Importar**: guion JSON estilo Wattpad (`titulo`, `personajes`, `lineas`, `fondo`).
 - **Generar pendientes**: pide a ZONOS3 todas las líneas sin audio.
 - **Renderizar WAV**: mezcla todas las pistas con recortes, volumen y fundidos.
+- **Exportar SRT**: descarga los diálogos como subtítulos `SRT` (o `VTT` por API/CLI).
+- **Dividir en cursor**: parte un clip en dos en la posición del cursor; cada mitad conserva su audio y sus recortes.
+- **Proyectos como pestañas**: cambia de proyecto con un clic. Arrastra un clip por su asa a otra pestaña para moverlo (mantén `Alt` para copiarlo).
+- **Atajos**: `Espacio` reproduce o pausa, `Supr` elimina el clip seleccionado, `S` divide el clip en el cursor.
+- **Vista liquid glass**: paneles translúcidos con desenfoque, bordes redondeados y transiciones suaves. El clip muestra inicio y duración mientras se arrastra.
 
 ## Actitud e idioma
 
@@ -60,6 +65,9 @@ $PY studio/cli.py add-line demo-fiesta-tech --character Mateo --text "Hola, bro"
 $PY studio/cli.py update-line demo-fiesta-tech <clip_id> --start 3.5 --volume 0.8
 $PY studio/cli.py generate demo-fiesta-tech --clip <clip_id>
 $PY studio/cli.py render demo-fiesta-tech -o mezcla.wav
+$PY studio/cli.py subtitles demo-fiesta-tech -o subtitulos.srt
+$PY studio/cli.py split-line demo-fiesta-tech <clip_id> --at 12.5
+$PY studio/cli.py move-line demo-fiesta-tech <clip_id> --to otro-proyecto --mode move
 $PY studio/cli.py set-background demo-fiesta-tech --file fondo.wav --start 0 --volume 0.2
 ```
 
@@ -83,7 +91,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `generate_line`, `generate_all`, `set_background`, `render_project`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `generate_line`, `generate_all`, `set_background`, `render_project`, `export_subtitles`.
 
 Imprime una configuración lista con:
 

@@ -74,7 +74,7 @@ export function LeftPanel({
   ]
 
   return (
-    <aside className="flex w-[330px] shrink-0 flex-col border-r border-white/10 bg-[#0d1118]">
+    <aside className="studio-glass-strong flex w-[330px] shrink-0 flex-col border-r border-white/10">
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-white/10 px-2">
         {tabs.map((item) => {
           const Icon = item.icon

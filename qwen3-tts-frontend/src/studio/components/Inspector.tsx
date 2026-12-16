@@ -1,4 +1,4 @@
-import { Copy, Mic2, Play, Plus, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { Copy, Mic2, Play, Plus, Scissors, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
 import { formatTime } from '../audio'
 import type { StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
 import { ATTITUDES, LANGUAGES } from '../types'
@@ -18,6 +18,8 @@ interface InspectorProps {
   onAddLineForCharacter: (characterId: string) => void
   onDuplicateClip: (clip: StudioClip) => void
   onReplaceAudio: (clipId: string, file: File) => void
+  playhead: number
+  onSplitClip: (clipId: string, at: number) => void
 }
 
 const inputClass =
@@ -62,12 +64,14 @@ export function Inspector({
   onAddLineForCharacter,
   onDuplicateClip,
   onReplaceAudio,
+  playhead,
+  onSplitClip,
 }: InspectorProps) {
   if (clip) {
     const owner = clip.characterId ? project.characters.find((item) => item.id === clip.characterId) : null
     const isVoice = clip.type === 'dialogue' || clip.type === 'narration' || clip.type === 'thought'
     return (
-      <aside className="flex w-[310px] shrink-0 flex-col border-l border-white/10 bg-[#0d1118]">
+      <aside className="studio-glass-strong flex w-[310px] shrink-0 flex-col border-l border-white/10">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
           <Mic2 className="h-3.5 w-3.5 text-sky-400" />
           <span className="text-[11px] font-semibold text-slate-200">Inspector del clip</span>
@@ -289,6 +293,15 @@ export function Inspector({
               <Play className="h-3.5 w-3.5" /> Escuchar
             </button>
           </div>
+          <button
+            type="button"
+            disabled={playhead <= clip.start + 0.05 || playhead >= clip.start + clip.duration - 0.05}
+            onClick={() => onSplitClip(clip.id, playhead)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+            title="Divide el clip en la posición del cursor (tecla S)"
+          >
+            <Scissors className="h-3 w-3" /> Dividir en cursor ({formatTime(playhead)})
+          </button>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -312,7 +325,7 @@ export function Inspector({
 
   if (character) {
     return (
-      <aside className="flex w-[310px] shrink-0 flex-col border-l border-white/10 bg-[#0d1118]">
+      <aside className="studio-glass-strong flex w-[310px] shrink-0 flex-col border-l border-white/10">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
           <UserRound className="h-3.5 w-3.5 text-sky-400" />
           <span className="text-[11px] font-semibold text-slate-200">Personaje</span>
