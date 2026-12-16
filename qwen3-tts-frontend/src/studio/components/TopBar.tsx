@@ -51,13 +51,15 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="studio-glass studio-glass-bar z-20 flex h-14 shrink-0 items-center gap-3 px-3">
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-violet-500 text-slate-950">
+      <div className="flex shrink-0 items-center gap-2">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-violet-500 text-slate-950">
           <AudioLines className="h-4 w-4" />
         </div>
         <div className="leading-tight">
-          <p className="text-sm font-semibold tracking-tight text-white">AIbook Studio</p>
-          <p className="text-[9px] uppercase tracking-widest text-slate-500">Editor de audio por texto</p>
+          <p className="whitespace-nowrap text-sm font-semibold tracking-tight text-white">AIbook Studio</p>
+          <p className="hidden whitespace-nowrap text-[9px] uppercase tracking-widest text-slate-500 2xl:block">
+            Editor de audio por texto
+          </p>
         </div>
       </div>
 
