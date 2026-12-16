@@ -34,17 +34,34 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 
+try:
+    from . import audio_io, history as project_history_module, loudness as loudness_module, render as render_module
+except ImportError:  # running as a script from studio/
+    import audio_io
+    import history as project_history_module
+    import loudness as loudness_module
+    import render as render_module
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("STUDIO_DATA_DIR", BASE_DIR / "data"))
 AUDIO_DIR = DATA_DIR / "audio"
 EXPORT_DIR = DATA_DIR / "exports"
 PROJECT_DIR = DATA_DIR / "projects"
+HISTORY_DIR = DATA_DIR / "history"
 SEED_DIR = BASE_DIR / "seed"
 
-for folder in (AUDIO_DIR, EXPORT_DIR, PROJECT_DIR):
+for folder in (AUDIO_DIR, EXPORT_DIR, PROJECT_DIR, HISTORY_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
-SR = 44100
+project_history = project_history_module.ProjectHistory(HISTORY_DIR)
+
+SR = audio_io.SR
+read_wav_bytes = audio_io.read_wav_bytes
+read_wav = audio_io.read_wav
+resample = audio_io.resample
+write_wav = audio_io.write_wav
+peaks_of = audio_io.peaks_of
+
 ZONOS_URL = os.getenv("ZONOS_URL", "http://127.0.0.1:9931").rstrip("/")
 MAX_TEXT = 4000
 
@@ -139,10 +156,16 @@ def project_path(project_id: str) -> Path:
     return PROJECT_DIR / f"{safe_project_id(project_id)}.json"
 
 
-def save_project(project: dict) -> dict:
-    project["updatedAt"] = now_iso()
+def write_project(project: dict) -> dict:
     path = project_path(project["id"])
     path.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    return project
+
+
+def save_project(project: dict) -> dict:
+    project["updatedAt"] = now_iso()
+    write_project(project)
+    project_history.record(project)
     return project
 
 
@@ -150,7 +173,9 @@ def load_project(project_id: str) -> dict:
     path = project_path(project_id)
     if not path.exists():
         raise HTTPException(404, "Proyecto no encontrado")
-    return json.loads(path.read_text(encoding="utf-8"))
+    project = json.loads(path.read_text(encoding="utf-8"))
+    project_history.ensure(project)
+    return project
 
 
 def list_projects() -> list[dict]:
@@ -186,61 +211,6 @@ def audio_in_use(filename: str) -> bool:
         if any(clip.get("audio") == filename for clip in project.get("clips", [])):
             return True
     return False
-
-
-def read_wav_bytes(raw: bytes) -> tuple[np.ndarray, int]:
-    with wave.open(io.BytesIO(raw), "rb") as wf:
-        channels = wf.getnchannels()
-        width = wf.getsampwidth()
-        rate = wf.getframerate()
-        frames = wf.readframes(wf.getnframes())
-    if width == 2:
-        data = np.frombuffer(frames, dtype="<i2").astype(np.float32) / 32768.0
-    elif width == 1:
-        data = (np.frombuffer(frames, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
-    elif width == 4:
-        data = np.frombuffer(frames, dtype="<i4").astype(np.float32) / 2147483648.0
-    else:
-        raise ValueError(f"Formato WAV no soportado ({width * 8} bits)")
-    if channels > 1:
-        data = data.reshape(-1, channels).mean(axis=1)
-    return data, rate
-
-
-def read_wav(path: Path) -> tuple[np.ndarray, int]:
-    return read_wav_bytes(path.read_bytes())
-
-
-def resample(data: np.ndarray, rate: int, target: int = SR) -> np.ndarray:
-    if rate == target or len(data) == 0:
-        return data
-    new_len = max(1, int(round(len(data) * target / rate)))
-    old_pos = np.linspace(0.0, 1.0, num=len(data), endpoint=False)
-    new_pos = np.linspace(0.0, 1.0, num=new_len, endpoint=False)
-    return np.interp(new_pos, old_pos, data).astype(np.float32)
-
-
-def write_wav(path: Path, data: np.ndarray, rate: int = SR) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pcm = (np.clip(data, -1.0, 1.0) * 32767.0).astype("<i2")
-    with wave.open(str(path), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(rate)
-        wf.writeframes(pcm.tobytes())
-
-
-def peaks_of(data: np.ndarray, buckets: int = 420) -> list[float]:
-    if len(data) == 0:
-        return []
-    buckets = max(20, min(buckets, len(data)))
-    edges = np.linspace(0, len(data), buckets + 1, dtype=int)
-    values = []
-    for start, end in zip(edges[:-1], edges[1:]):
-        chunk = data[start:end]
-        values.append(float(np.max(np.abs(chunk))) if len(chunk) else 0.0)
-    top = max(values) or 1.0
-    return [round(value / top, 3) for value in values]
 
 
 def estimate_duration(text: str) -> float:
@@ -469,6 +439,7 @@ async def meta() -> dict:
         "languages": LANGUAGES,
         "tracks": DEFAULT_TRACKS,
         "zonosUrl": ZONOS_URL,
+        "loudnessPresets": list(loudness_module.PRESETS.values()),
     }
 
 
@@ -522,7 +493,32 @@ async def delete_project(project_id: str) -> None:
     if not path.exists():
         raise HTTPException(404, "Proyecto no encontrado")
     path.unlink()
+    project_history.drop(project_id)
     return None
+
+
+@app.get("/api/projects/{project_id}/history")
+async def history_status(project_id: str) -> dict:
+    load_project(project_id)
+    return project_history.status(project_id)
+
+
+@app.post("/api/projects/{project_id}/undo")
+async def undo_project(project_id: str) -> dict:
+    load_project(project_id)
+    restored = project_history.undo(project_id)
+    if restored is None:
+        raise HTTPException(409, "No hay cambios para deshacer")
+    return write_project(restored)
+
+
+@app.post("/api/projects/{project_id}/redo")
+async def redo_project(project_id: str) -> dict:
+    load_project(project_id)
+    restored = project_history.redo(project_id)
+    if restored is None:
+        raise HTTPException(409, "No hay cambios para rehacer")
+    return write_project(restored)
 
 
 @app.post("/api/projects/{project_id}/characters", status_code=201)
@@ -790,52 +786,24 @@ async def upload_audio(
 @app.post("/api/projects/{project_id}/render")
 async def render_project(project_id: str, payload: dict = Body(default={})) -> dict:
     project = load_project(project_id)
-    tracks = {track["id"]: track for track in project.get("tracks", [])}
-    clips = [clip for clip in project.get("clips", []) if clip.get("audio")]
-    if not clips:
-        raise HTTPException(400, "No hay audio para mezclar. Genera o sube clips primero.")
-    total = max(clip.get("start", 0) + clip.get("duration", 0) for clip in clips)
-    mix = np.zeros(int(math.ceil(total * SR)) + SR, dtype=np.float32)
-    for clip in clips:
-        track = tracks.get(clip.get("trackId"), {})
-        if track.get("muted"):
-            continue
-        path = AUDIO_DIR / str(clip["audio"])
-        if not path.exists():
-            continue
-        data, rate = read_wav(path)
-        data = resample(data, rate)
-        trim_start = int(round(float(clip.get("trimStart", 0)) * SR))
-        trim_end = int(round(float(clip.get("trimEnd", 0)) * SR))
-        piece = data[trim_start:len(data) - trim_end if trim_end else len(data)]
-        if len(piece) == 0:
-            continue
-        volume = float(clip.get("volume", 1.0)) * float(track.get("volume", 1.0))
-        fade_in = int(round(float(clip.get("fadeIn", 0)) * SR))
-        fade_out = int(round(float(clip.get("fadeOut", 0)) * SR))
-        if fade_in > 0:
-            fade_in = min(fade_in, len(piece))
-            piece = piece.copy()
-            piece[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
-        if fade_out > 0:
-            fade_out = min(fade_out, len(piece))
-            piece = piece.copy()
-            piece[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
-        offset = int(round(float(clip.get("start", 0)) * SR))
-        end = min(offset + len(piece), len(mix))
-        mix[offset:end] += piece[:end - offset] * volume
-    peak = float(np.max(np.abs(mix))) if len(mix) else 0.0
-    if peak > 0.99:
-        mix *= 0.99 / peak
+    preset = str(payload.get("loudness") or "none").lower()
+    if preset not in loudness_module.PRESETS:
+        raise HTTPException(400, f"Preset de sonoridad desconocido: {preset}")
+    try:
+        mix, report = render_module.render_mix(project, AUDIO_DIR, preset)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     duration = round(len(mix) / SR, 2)
     filename = f"{project_id}_mix.wav"
     write_wav(EXPORT_DIR / filename, mix)
-    return {
+    result = {
         "url": f"/api/audio/{filename}",
         "filename": filename,
         "duration": duration,
         "size": (EXPORT_DIR / filename).stat().st_size,
     }
+    result.update(report)
+    return result
 
 
 @app.get("/api/projects/{project_id}/subtitles")

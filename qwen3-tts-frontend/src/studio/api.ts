@@ -2,6 +2,8 @@ import type {
   RenderResult,
   StudioClip,
   StudioHealth,
+  StudioHistory,
+  StudioMeta,
   StudioProject,
   StudioProjectSummary,
   StudioVoice,
@@ -38,6 +40,7 @@ export const subtitlesUrl = (projectId: string, format: 'srt' | 'vtt' = 'srt') =
 
 export const studioApi = {
   health: () => request<StudioHealth>('/api/health'),
+  meta: () => request<StudioMeta>('/api/meta'),
   voices: () => request<StudioVoice[]>('/api/voices'),
   projects: () => request<StudioProjectSummary[]>('/api/projects'),
   project: (id: string) => request<StudioProject>(`/api/projects/${id}`),
@@ -82,8 +85,11 @@ export const studioApi = {
       `/api/projects/${projectId}/audio?trackId=${encodeURIComponent(trackId)}&start=${start}&name=${encodeURIComponent(name)}`,
       { method: 'POST', body: blob, headers: { 'Content-Type': 'audio/wav' } },
     ),
-  render: (projectId: string) =>
-    request<RenderResult>(`/api/projects/${projectId}/render`, { method: 'POST', body: '{}' }),
+  render: (projectId: string, loudness = 'none') =>
+    request<RenderResult>(`/api/projects/${projectId}/render`, {
+      method: 'POST',
+      body: JSON.stringify({ loudness }),
+    }),
   splitClip: (projectId: string, clipId: string, at: number) =>
     request<{ left: StudioClip; right: StudioClip }>(
       `/api/projects/${projectId}/clips/${clipId}/split`,
@@ -94,4 +100,9 @@ export const studioApi = {
       `/api/projects/${projectId}/clips/${clipId}/transfer`,
       { method: 'POST', body: JSON.stringify({ targetProjectId, mode }) },
     ),
+  history: (projectId: string) => request<StudioHistory>(`/api/projects/${projectId}/history`),
+  undo: (projectId: string) =>
+    request<StudioProject>(`/api/projects/${projectId}/undo`, { method: 'POST', body: '{}' }),
+  redo: (projectId: string) =>
+    request<StudioProject>(`/api/projects/${projectId}/redo`, { method: 'POST', body: '{}' }),
 }

@@ -1,6 +1,6 @@
-import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Plus, Sparkles, Wand2 } from 'lucide-react'
+import { AudioLines, ChevronDown, Download, FileJson, FileText, Loader2, Plus, Redo2, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { audioUrl, subtitlesUrl } from '../api'
-import type { RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
+import type { LoudnessPreset, RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
 
 interface TopBarProps {
   projects: StudioProjectSummary[]
@@ -16,6 +16,13 @@ interface TopBarProps {
   onImport: () => void
   onGeneratePending: () => void
   onRender: () => void
+  canUndo: boolean
+  canRedo: boolean
+  onUndo: () => void
+  onRedo: () => void
+  loudnessPresets: LoudnessPreset[]
+  loudness: string
+  onLoudness: (value: string) => void
 }
 
 export function TopBar({
@@ -32,6 +39,13 @@ export function TopBar({
   onImport,
   onGeneratePending,
   onRender,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  loudnessPresets,
+  loudness,
+  onLoudness,
 }: TopBarProps) {
   return (
     <header className="studio-glass studio-glass-bar z-20 flex h-14 shrink-0 items-center gap-3 px-3">
@@ -83,6 +97,26 @@ export function TopBar({
         >
           Demo
         </button>
+        <div className="ml-1 flex items-center gap-1 border-l border-white/10 pl-2">
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!project || !canUndo}
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-35"
+            title="Deshacer (Ctrl+Z)"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onRedo}
+            disabled={!project || !canRedo}
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-slate-300 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-35"
+            title="Rehacer (Ctrl+Shift+Z)"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="ml-auto flex items-center gap-2">
@@ -100,6 +134,18 @@ export function TopBar({
           {generatingCount > 0 ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           {generatingCount > 0 ? `Generando ${generatingCount}` : 'Generar pendientes'}
         </button>
+        {loudnessPresets.length > 0 ? (
+          <select
+            value={loudness}
+            onChange={(event) => onLoudness(event.target.value)}
+            title="Sonoridad de la mezcla"
+            className="h-8 max-w-[185px] appearance-none rounded-md border border-white/10 bg-black/30 px-2 text-[11px] text-slate-200 outline-none focus:border-sky-400/60"
+          >
+            {loudnessPresets.map((preset) => (
+              <option key={preset.id} value={preset.id}>{preset.label}</option>
+            ))}
+          </select>
+        ) : null}
         <button
           type="button"
           onClick={onRender}
@@ -124,7 +170,7 @@ export function TopBar({
             href={audioUrl(renderResult.filename)}
             download={renderResult.filename}
             className="flex h-8 items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 text-[11px] text-emerald-300 hover:bg-emerald-400/20"
-            title={`${renderResult.duration} s`}
+            title={`${renderResult.duration} s${typeof renderResult.lufs === 'number' ? ` · ${renderResult.lufs.toFixed(1)} LUFS · pico ${renderResult.peakDb?.toFixed(1)} dB` : ''}`}
           >
             <Download className="h-3.5 w-3.5" /> WAV
           </a>

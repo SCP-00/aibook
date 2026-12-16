@@ -122,8 +122,8 @@ class StudioClient:
         })
         return self._request("POST", f"/api/projects/{project_id}/audio?{query}", raw=path.read_bytes())
 
-    def render(self, project_id: str) -> dict:
-        return self._request("POST", f"/api/projects/{project_id}/render", {})
+    def render(self, project_id: str, loudness: str = "none") -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/render", {"loudness": loudness})
 
     def subtitles(self, project_id: str, fmt: str = "srt") -> str:
         data = self._request("GET", f"/api/projects/{project_id}/subtitles?format={fmt}")
@@ -138,6 +138,16 @@ class StudioClient:
         if start is not None:
             payload["start"] = start
         return self._request("POST", f"/api/projects/{project_id}/clips/{clip_id}/transfer", payload)
+
+    # ── history ───────────────────────────────────────────────────────────
+    def history(self, project_id: str) -> dict:
+        return self._request("GET", f"/api/projects/{project_id}/history")
+
+    def undo(self, project_id: str) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/undo", {})
+
+    def redo(self, project_id: str) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/redo", {})
 
     def download(self, url: str, output: str) -> Path:
         if url.startswith("/"):

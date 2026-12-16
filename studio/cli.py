@@ -209,10 +209,10 @@ def cmd_generate(args) -> None:
 
 
 def cmd_render(args) -> None:
-    result = client.render(args.project)
+    result = client.render(args.project, args.loudness)
     if args.output:
         target = client.download(result["url"], args.output)
-        print(f"WAV -> {target}  ({result['duration']} s)")
+        print(f"WAV -> {target}  ({result['duration']} s, {result.get('lufs')} LUFS, pico {result.get('peakDb')} dB)")
     else:
         emit(result, args.json)
 
@@ -253,6 +253,26 @@ def cmd_move(args) -> None:
         return
     action = "Copiado" if result.get("mode") == "copy" else "Movido"
     print(f"{action} {args.clip} → {args.to} (nuevo id: {result['clip']['id']})")
+
+
+def cmd_history(args) -> None:
+    emit(client.history(args.project), args.json)
+
+
+def cmd_undo(args) -> None:
+    project = client.undo(args.project)
+    if args.json:
+        emit(project, True)
+    else:
+        print_lines(project)
+
+
+def cmd_redo(args) -> None:
+    project = client.redo(args.project)
+    if args.json:
+        emit(project, True)
+    else:
+        print_lines(project)
 
 
 def cmd_upload(args) -> None:
@@ -401,6 +421,9 @@ def build_parser() -> argparse.ArgumentParser:
     render = sub.add_parser("render", parents=[common], help="Mezcla el proyecto a WAV")
     render.add_argument("project")
     render.add_argument("-o", "--output")
+    render.add_argument("--loudness", default="none",
+                         choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
+                         help="Preset de sonoridad de la mezcla")
     render.set_defaults(func=cmd_render)
 
     export = sub.add_parser("export", parents=[common], help="Exporta el proyecto a JSON")
@@ -427,6 +450,18 @@ def build_parser() -> argparse.ArgumentParser:
     move.add_argument("--mode", choices=["move", "copy"], default="move")
     move.add_argument("--start", type=float)
     move.set_defaults(func=cmd_move)
+
+    history = sub.add_parser("history", parents=[common], help="Estado del historial de cambios")
+    history.add_argument("project")
+    history.set_defaults(func=cmd_history)
+
+    undo = sub.add_parser("undo", parents=[common], help="Deshace el último cambio")
+    undo.add_argument("project")
+    undo.set_defaults(func=cmd_undo)
+
+    redo = sub.add_parser("redo", parents=[common], help="Rehace el último cambio deshecho")
+    redo.add_argument("project")
+    redo.set_defaults(func=cmd_redo)
 
     upload = sub.add_parser("upload", parents=[common], help="Sube un WAV a una pista")
     upload.add_argument("project")

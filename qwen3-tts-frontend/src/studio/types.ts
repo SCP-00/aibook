@@ -97,6 +97,34 @@ export interface RenderResult {
   filename: string
   duration: number
   size: number
+  loudnessPreset?: string
+  targetLufs?: number | null
+  lufs?: number
+  peakDb?: number
+  rmsDb?: number
+  gainDb?: number
+}
+
+export interface LoudnessPreset {
+  id: string
+  label: string
+  targetLufs: number | null
+  peakDb: number | null
+}
+
+export interface StudioMeta {
+  attitudes: { id: string; label: string; speed: number; volume: number }[]
+  languages: { id: string; label: string }[]
+  tracks: StudioTrack[]
+  zonosUrl: string
+  loudnessPresets: LoudnessPreset[]
+}
+
+export interface StudioHistory {
+  canUndo: boolean
+  canRedo: boolean
+  index: number
+  total: number
 }
 
 export const ATTITUDES = [

@@ -194,10 +194,18 @@ TOOLS = [
     },
     {
         "name": "render_project",
-        "description": "Mezcla el proyecto a WAV. Si se da output_path, guarda el archivo local.",
+        "description": "Mezcla el proyecto a WAV. Si se da output_path, guarda el archivo local. loudness normaliza la sonoridad.",
         "inputSchema": {
             "type": "object",
-            "properties": {"project_id": {"type": "string"}, "output_path": {"type": "string"}},
+            "properties": {
+                "project_id": {"type": "string"},
+                "output_path": {"type": "string"},
+                "loudness": {
+                    "type": "string",
+                    "enum": ["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],
+                    "default": "none",
+                },
+            },
             "required": ["project_id"],
         },
     },
@@ -240,6 +248,33 @@ TOOLS = [
                 "start": {"type": "number"},
             },
             "required": ["project_id", "clip_id", "target_project_id"],
+        },
+    },
+    {
+        "name": "get_history",
+        "description": "Indica si el proyecto puede deshacer o rehacer cambios.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}},
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "undo_change",
+        "description": "Deshace el último cambio del proyecto y devuelve el proyecto restaurado.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}},
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "redo_change",
+        "description": "Rehace el último cambio deshecho y devuelve el proyecto.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}},
+            "required": ["project_id"],
         },
     },
 ]
@@ -338,7 +373,7 @@ def call_tool(name: str, args: dict) -> dict:
             clip = client.update_clip(args["project_id"], clip["id"], volume=args["volume"])
         return tool_result(clip)
     if name == "render_project":
-        result = client.render(args["project_id"])
+        result = client.render(args["project_id"], args.get("loudness", "none"))
         if args.get("output_path"):
             target = client.download(result["url"], args["output_path"])
             result["saved_to"] = str(target)
@@ -356,6 +391,12 @@ def call_tool(name: str, args: dict) -> dict:
             args["project_id"], args["clip_id"], args["target_project_id"],
             args.get("mode", "move"), args.get("start"),
         ))
+    if name == "get_history":
+        return tool_result(client.history(args["project_id"]))
+    if name == "undo_change":
+        return tool_result(client.undo(args["project_id"]))
+    if name == "redo_change":
+        return tool_result(client.redo(args["project_id"]))
     return tool_result(f"Herramienta desconocida: {name}", True)
 
 

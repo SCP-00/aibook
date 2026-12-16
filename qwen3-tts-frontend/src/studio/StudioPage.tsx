@@ -14,6 +14,8 @@ import type {
   StudioCharacter,
   StudioClip,
   StudioHealth,
+  StudioHistory,
+  StudioMeta,
   StudioProject,
   StudioProjectSummary,
   StudioTrack,
@@ -54,6 +56,9 @@ export default function StudioPage() {
   const [loading, setLoading] = useState(true)
   const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [historyInfo, setHistoryInfo] = useState<StudioHistory | null>(null)
+  const [meta, setMeta] = useState<StudioMeta | null>(null)
+  const [loudness, setLoudness] = useState('none')
   const readyRef = useRef(false)
   const player = useStudioPlayer(project)
 
@@ -74,19 +79,37 @@ export default function StudioPage() {
     }
   }, [])
 
+  const refreshHistory = useCallback(async (projectId: string) => {
+    try {
+      setHistoryInfo(await studioApi.history(projectId))
+    } catch {
+      // history status is auxiliary
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!project?.id) {
+      setHistoryInfo(null)
+      return
+    }
+    if (!saving) void refreshHistory(project.id)
+  }, [project?.id, saving, refreshHistory])
+
   useEffect(() => {
     let cancelled = false
     const load = async () => {
       try {
-        const [healthData, voiceData, list] = await Promise.all([
+        const [healthData, voiceData, list, metaData] = await Promise.all([
           studioApi.health(),
           studioApi.voices(),
           studioApi.projects(),
+          studioApi.meta(),
         ])
         if (cancelled) return
         setHealth(healthData)
         setVoices(voiceData)
         setProjects(list)
+        setMeta(metaData)
         let first: StudioProject
         if (list.length > 0) {
           first = await studioApi.project(list[0].id)
@@ -303,15 +326,16 @@ export default function StudioPage() {
     if (!project) return
     setRendering(true)
     try {
-      const result = await studioApi.render(project.id)
+      const result = await studioApi.render(project.id, loudness)
       setRenderResult(result)
-      toast.success(`Mezcla lista: ${result.duration.toFixed(1)} s`)
+      const loudnessText = typeof result.lufs === 'number' ? ` · ${result.lufs.toFixed(1)} LUFS` : ''
+      toast.success(`Mezcla lista: ${result.duration.toFixed(1)} s${loudnessText}`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo renderizar')
     } finally {
       setRendering(false)
     }
-  }, [project])
+  }, [loudness, project])
 
   const upload = useCallback(async (trackId: string, file: File, start: number) => {
     if (!project) return
@@ -459,6 +483,29 @@ export default function StudioPage() {
     }
   }, [refreshProjects])
 
+  const restoreHistory = useCallback(async (direction: 'undo' | 'redo') => {
+    if (!project) return
+    try {
+      const restored = direction === 'undo'
+        ? await studioApi.undo(project.id)
+        : await studioApi.redo(project.id)
+      readyRef.current = true
+      setProject(restored)
+      setSelectedClipId((current) => (
+        current && restored.clips.some((clip) => clip.id === current) ? current : restored.clips[0]?.id ?? null
+      ))
+      setSelectedCharacterId((current) => (
+        current && restored.characters.some((character) => character.id === current)
+          ? current
+          : restored.characters[0]?.id ?? null
+      ))
+      void refreshHistory(restored.id)
+      toast.success(direction === 'undo' ? 'Cambio deshecho' : 'Cambio rehecho')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo cambiar el historial')
+    }
+  }, [project, refreshHistory])
+
   const transferClipTo = useCallback(async (clipId: string, targetProjectId: string, mode: 'move' | 'copy') => {
     if (!project || targetProjectId === project.id) return
     try {
@@ -508,6 +555,16 @@ export default function StudioPage() {
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        void restoreHistory(event.shiftKey ? 'redo' : 'undo')
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault()
+        void restoreHistory('redo')
+        return
+      }
       if (event.code === 'Space') {
         event.preventDefault()
         player.toggle()
@@ -528,7 +585,7 @@ export default function StudioPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [deleteClip, player, project, selectedClipId, splitClipAt])
+  }, [deleteClip, player, project, restoreHistory, selectedClipId, splitClipAt])
 
   if (loading) {
     return (
@@ -554,6 +611,13 @@ export default function StudioPage() {
         onImport={() => setImportOpen(true)}
         onGeneratePending={() => void generatePending()}
         onRender={() => void render()}
+        canUndo={historyInfo?.canUndo ?? false}
+        canRedo={historyInfo?.canRedo ?? false}
+        onUndo={() => void restoreHistory('undo')}
+        onRedo={() => void restoreHistory('redo')}
+        loudnessPresets={meta?.loudnessPresets ?? []}
+        loudness={loudness}
+        onLoudness={setLoudness}
       />
 
       {project ? (

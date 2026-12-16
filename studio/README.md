@@ -44,12 +44,19 @@ La API guarda proyectos en `studio/data/projects`, audios en `studio/data/audio`
 - **Exportar SRT**: descarga los diálogos como subtítulos `SRT` (o `VTT` por API/CLI).
 - **Dividir en cursor**: parte un clip en dos en la posición del cursor; cada mitad conserva su audio y sus recortes.
 - **Proyectos como pestañas**: cambia de proyecto con un clic. Arrastra un clip por su asa a otra pestaña para moverlo (mantén `Alt` para copiarlo).
-- **Atajos**: `Espacio` reproduce o pausa, `Supr` elimina el clip seleccionado, `S` divide el clip en el cursor.
+- **Atajos**: `Espacio` reproduce o pausa, `Supr` elimina el clip seleccionado, `S` divide el clip en el cursor, `Ctrl+Z` deshace y `Ctrl+Shift+Z` rehace.
+- **Historial**: botones deshacer/rehacer en la barra superior. Cada proyecto guarda hasta 60 revisiones.
 - **Vista liquid glass**: paneles translúcidos con desenfoque, bordes redondeados y transiciones suaves. El clip muestra inicio y duración mientras se arrastra.
 
 ## Actitud e idioma
 
 ZONOS3-Mini no tiene un campo de estilo. La actitud se guarda como etiqueta del clip y se aplica con velocidad y volumen sugeridos (por ejemplo, `pensamiento` = velocidad 0.9 y volumen 0.72; `susurro` = volumen 0.65). El idioma cambia la pronunciación (`es`, `en`, `ja`, `zh`, `fr`, `de`, `pt`, `ko`, `it`, `hi`, `te`).
+
+## Sonoridad
+
+El render acepta un preset de sonoridad en la barra superior o con `--loudness`:
+`none`, `podcast-stereo` (-16 LUFS), `podcast-mono` (-19 LUFS) y `audiobook-acx` (-20 LUFS, pico -3 dB).
+La medición usa la curva K de ITU-R BS.1770 con compuertas. La respuesta incluye `lufs`, `peakDb`, `rmsDb` y `gainDb`.
 
 ## CLI para agentes
 
@@ -64,10 +71,13 @@ $PY studio/cli.py show demo-fiesta-tech
 $PY studio/cli.py add-line demo-fiesta-tech --character Mateo --text "Hola, bro" --attitude alegre
 $PY studio/cli.py update-line demo-fiesta-tech <clip_id> --start 3.5 --volume 0.8
 $PY studio/cli.py generate demo-fiesta-tech --clip <clip_id>
-$PY studio/cli.py render demo-fiesta-tech -o mezcla.wav
+$PY studio/cli.py render demo-fiesta-tech -o mezcla.wav --loudness podcast-mono
 $PY studio/cli.py subtitles demo-fiesta-tech -o subtitulos.srt
 $PY studio/cli.py split-line demo-fiesta-tech <clip_id> --at 12.5
 $PY studio/cli.py move-line demo-fiesta-tech <clip_id> --to otro-proyecto --mode move
+$PY studio/cli.py history demo-fiesta-tech
+$PY studio/cli.py undo demo-fiesta-tech
+$PY studio/cli.py redo demo-fiesta-tech
 $PY studio/cli.py set-background demo-fiesta-tech --file fondo.wav --start 0 --volume 0.2
 ```
 
@@ -91,7 +101,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `generate_line`, `generate_all`, `set_background`, `render_project`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `render_project`, `export_subtitles`.
 
 Imprime una configuración lista con:
 
