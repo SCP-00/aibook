@@ -130,7 +130,9 @@ export function TopBar({
           <span className={`h-1.5 w-1.5 rounded-full ${health?.zonos.available ? 'bg-emerald-400' : 'bg-rose-400'}`} />
           ZONOS3 {health?.zonos.available ? 'conectado' : 'sin conexión'}
         </span>
-        <span className="w-14 shrink-0 whitespace-nowrap text-right text-[10px] text-slate-500">{saving ? 'Guardando…' : 'Guardado'}</span>
+        <span className="hidden w-14 shrink-0 whitespace-nowrap text-right text-[10px] text-slate-500 2xl:block">
+          {saving ? 'Guardando…' : 'Guardado'}
+        </span>
         <button
           type="button"
           onClick={onGeneratePending}
