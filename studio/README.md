@@ -95,6 +95,30 @@ $PY studio/cli.py lock-clip demo-fiesta-tech <clip_id> --off
 
 API: `POST /api/projects/{id}/rerender` con `{"preview": true}` o `{"preview": false, "includePending": false, "clipIds": [...]}`. En la interfaz se usa con el botón de regenerar de la barra superior (vista previa y costo) y el botón **Bloquear** del inspector del clip. MCP: `preview_rerender`, `rerender_changed`, `set_clip_lock`.
 
+## Diccionario de pronunciación
+
+`studio/pronunciation.py` guarda un diccionario por proyecto en `project["pronunciation"]`:
+
+- **Reglas** (`rules`): reemplazos de texto antes del TTS (`find` → `replace`, con `wholeWord`, `matchCase` y `language` opcional).
+- **Alias** (`aliases`): nombres o siglas que se leen como otro texto (`term` → `alias`, palabra completa).
+- **Fonemas** (`phonemes`): IPA por palabra (`word`, `phonemes`). Se guardan y se exportan en el lexicón; ZONOS3 no recibe IPA directamente, así que la reescritura usa reglas y alias.
+
+Al generar un clip se aplican las reglas y luego los alias; el texto del guion no cambia. El clip guarda `spokenText` (lo que se envió al TTS). Si el diccionario cambia, `rerender` marca el clip como cambiado. El QA usa `spokenText` para la duración esperada y el WER.
+
+```bash
+$PY studio/cli.py pronunciation <proyecto>
+$PY studio/cli.py add-pronunciation <proyecto> rules --find "AIbook" --replace "ey ai buk"
+$PY studio/cli.py add-pronunciation <proyecto> aliases --term "Ximena" --alias "Jimena"
+$PY studio/cli.py add-pronunciation <proyecto> phonemes --word "AIbook" --phonemes "ˈaɪ.bʊk"
+$PY studio/cli.py delete-pronunciation <proyecto> rules <entry_id>
+$PY studio/cli.py preview-pronunciation <proyecto> "AIbook suena"
+$PY studio/cli.py preview-pronunciation <proyecto>
+$PY studio/cli.py export-lexicon <proyecto> --format pls -o lexico.pls
+$PY studio/cli.py import-lexicon <proyecto> lexico.pls --merge
+```
+
+API: `GET/PUT /api/projects/{id}/pronunciation`, `POST/PATCH/DELETE .../pronunciation/{rules|aliases|phonemes}[/{entry_id}]`, `POST .../pronunciation/preview`, `GET .../pronunciation/export?format=json|pls` y `POST .../pronunciation/import?merge=true` (acepta JSON o PLS). En la interfaz se abre con el botón de libro de la barra superior (**Diccionario de pronunciación**). MCP: `list_pronunciation`, `add_pronunciation_entry`, `update_pronunciation_entry`, `delete_pronunciation_entry`, `preview_pronunciation`, `export_lexicon`, `import_lexicon`.
+
 ## Historial de tomas y A/B
 
 `studio/takes.py` guarda versiones de audio por línea:
@@ -201,7 +225,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `preview_rerender`, `rerender_changed`, `set_clip_lock`, `list_takes`, `save_take`, `use_take`, `delete_take`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `list_pronunciation`, `add_pronunciation_entry`, `update_pronunciation_entry`, `delete_pronunciation_entry`, `preview_pronunciation`, `export_lexicon`, `import_lexicon`, `preview_rerender`, `rerender_changed`, `set_clip_lock`, `list_takes`, `save_take`, `use_take`, `delete_take`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 
@@ -220,4 +244,5 @@ Imprime una configuración lista con:
 - `qa.py`: QA texto contra audio (saltadas, truncadas, WER y reintentos con mejor toma).
 - `takes.py`: historial de tomas por línea, activación y comparación A/B.
 - `rerender.py`: regeneración de líneas cambiadas, bloqueo de clips y costo estimado.
+- `pronunciation.py`: diccionario de pronunciación (reglas, alias, fonemas, importar/exportar lexicón).
 - `seed/`: proyecto demo y audio incluido.

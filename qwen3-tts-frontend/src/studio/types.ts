@@ -78,6 +78,55 @@ export interface BookImportInfo {
   warnings: string[]
 }
 
+export interface PronunciationEntry {
+  id: string
+  enabled?: boolean
+  language?: string | null
+  find?: string
+  replace?: string
+  matchCase?: boolean
+  wholeWord?: boolean
+  term?: string
+  alias?: string
+  word?: string
+  phonemes?: string
+}
+
+export type PronunciationKind = 'rules' | 'aliases' | 'phonemes'
+
+export interface PronunciationDictionary {
+  rules: PronunciationEntry[]
+  aliases: PronunciationEntry[]
+  phonemes: PronunciationEntry[]
+}
+
+export interface PronunciationResponse {
+  projectId: string
+  pronunciation: PronunciationDictionary
+  summary: { rules: number; aliases: number; phonemes: number; enabled: number; total: number }
+}
+
+export interface PronunciationPreview {
+  projectId?: string
+  original: string
+  spoken: string
+  changed: boolean
+  matches: { kind: PronunciationKind; id: string; term: string; replacement: string; count: number }[]
+}
+
+export interface PronunciationScanChange {
+  clipId: string
+  original: string
+  spoken: string
+  matches: PronunciationPreview['matches']
+}
+
+export interface PronunciationScan {
+  projectId: string
+  changed: number
+  changes: PronunciationScanChange[]
+}
+
 export interface StudioProject {
   id: string
   title: string
@@ -88,6 +137,7 @@ export interface StudioProject {
   clips: StudioClip[]
   chapters?: StudioChapter[]
   ducking?: DuckingSettings
+  pronunciation?: PronunciationDictionary
   import?: BookImportInfo
   createdAt: string
   updatedAt: string

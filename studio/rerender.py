@@ -16,6 +16,11 @@ import hashlib
 import json
 from typing import Optional
 
+try:
+    from . import pronunciation
+except ImportError:  # running as a script from studio/
+    import pronunciation
+
 SPEECH_TYPES = {"dialogue", "narration", "thought"}
 SIGNATURE_FIELDS = ("text", "voice", "language", "attitude", "speed", "seed")
 WORDS_PER_SECOND = 2.6
@@ -42,7 +47,20 @@ def is_locked(clip: dict) -> bool:
     return bool(clip.get("locked"))
 
 
-def is_changed(clip: dict) -> bool:
+def spoken_text(project: dict, clip: dict) -> str:
+    """Text the TTS engine should say for this clip with the project dictionary."""
+    text = str(clip.get("text") or "")
+    language = clip.get("language")
+    if not language:
+        character = next(
+            (c for c in project.get("characters", []) if c.get("id") == clip.get("characterId")),
+            None,
+        )
+        language = (character or {}).get("language") or project.get("language") or "es"
+    return pronunciation.apply_text(text, pronunciation.get_dictionary(project), language)
+
+
+def is_changed(clip: dict, project: Optional[dict] = None) -> bool:
     """True when the clip has audio that no longer matches its settings."""
     if not clip.get("audio"):
         return False
@@ -51,6 +69,13 @@ def is_changed(clip: dict) -> bool:
     stored = clip.get("audioSignature")
     if stored and stored != clip_signature(clip):
         return True
+    if project is not None and str(clip.get("text") or "").strip():
+        expected = spoken_text(project, clip)
+        stored_spoken = clip.get("spokenText")
+        if stored_spoken is None:
+            stored_spoken = str(clip.get("text") or "")
+        if " ".join(expected.split()) != " ".join(str(stored_spoken).split()):
+            return True
     return False
 
 
@@ -92,7 +117,7 @@ def plan_rerender(
         if wanted is not None and clip_id not in wanted:
             continue
         text = str(clip.get("text") or "")
-        changed = is_changed(clip)
+        changed = is_changed(clip, project)
         pending = not clip.get("audio")
         if is_locked(clip):
             counts["locked"] += 1

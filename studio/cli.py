@@ -440,6 +440,94 @@ def cmd_ducking(args) -> None:
     )
 
 
+def cmd_pronunciation(args) -> None:
+    data = client.pronunciation(args.project)
+    if args.json:
+        emit(data, True)
+        return
+    info = data.get("summary") or {}
+    print(f"Diccionario de pronunciación: {info.get('rules', 0)} reglas · "
+          f"{info.get('aliases', 0)} alias · {info.get('phonemes', 0)} fonemas")
+    dictionary = data.get("pronunciation") or {}
+    labels = {"rules": "Reglas", "aliases": "Alias", "phonemes": "Fonemas"}
+    for kind in ("rules", "aliases", "phonemes"):
+        items = dictionary.get(kind) or []
+        if not items:
+            continue
+        print(f"{labels[kind]}:")
+        for item in items:
+            state = "" if item.get("enabled", True) else "  (desactivada)"
+            if kind == "rules":
+                flags = ["toda palabra" if item.get("wholeWord") else "subcadena",
+                         "mayúsculas" if item.get("matchCase") else "sin distinguir mayúsculas"]
+                print(f"  {item['id']:<14} {item['find']} → {item['replace']}  [{', '.join(flags)}]{state}")
+            elif kind == "aliases":
+                print(f"  {item['id']:<14} {item['term']} = {item['alias']}{state}")
+            else:
+                print(f"  {item['id']:<14} {item['word']} /{item['phonemes']}/{state}")
+
+
+def cmd_add_pronunciation(args) -> None:
+    kind = args.kind
+    if kind == "rules":
+        fields = {"find": args.find, "replace": args.replace,
+                  "matchCase": args.match_case, "wholeWord": not args.substring}
+    elif kind == "aliases":
+        fields = {"term": args.term, "alias": args.alias}
+    else:
+        fields = {"word": args.word, "phonemes": args.phonemes}
+    if args.language:
+        fields["language"] = args.language
+    result = client.add_pronunciation_entry(args.project, kind, fields)
+    if args.json:
+        emit(result, True)
+        return
+    entry = result.get("entry") or {}
+    print(f"Entrada {entry.get('id')} añadida ({kind})")
+
+
+def cmd_delete_pronunciation(args) -> None:
+    client.delete_pronunciation_entry(args.project, args.kind, args.entry)
+    print("Entrada de pronunciación eliminada")
+
+
+def cmd_preview_pronunciation(args) -> None:
+    result = client.preview_pronunciation(args.project, args.text) if args.text is not None else client.preview_pronunciation(args.project)
+    if args.json:
+        emit(result, True)
+        return
+    if args.text is not None:
+        print(f"Original: {result.get('original')}")
+        print(f"Habla:    {result.get('spoken')}")
+        for match in result.get("matches") or []:
+            print(f"  {match['term']} → {match['replacement']} ({match['count']}x)")
+        if not result.get("changed"):
+            print("Sin cambios")
+        return
+    print(f"Clips que cambian: {result.get('changed', 0)}")
+    for item in result.get("changes") or []:
+        print(f"  {item['clipId']}: {item['original'][:60]} → {item['spoken'][:60]}")
+
+
+def cmd_export_lexicon(args) -> None:
+    content = client.export_lexicon(args.project, args.format)
+    if args.output:
+        Path(args.output).write_text(content, encoding="utf-8")
+        print(f"Lexicón {args.format.upper()} -> {args.output}")
+    else:
+        print(content)
+
+
+def cmd_import_lexicon(args) -> None:
+    result = client.import_lexicon(args.project, args.file, args.merge)
+    if args.json:
+        emit(result, True)
+        return
+    info = result.get("summary") or {}
+    print(f"Lexicón importado: {info.get('rules', 0)} reglas · "
+          f"{info.get('aliases', 0)} alias · {info.get('phonemes', 0)} fonemas")
+
+
 def cmd_history(args) -> None:
     emit(client.history(args.project), args.json)
 
@@ -703,6 +791,47 @@ def build_parser() -> argparse.ArgumentParser:
     qa.add_argument("--max-retries", type=int, default=1, help="Intentos por clip (1 a 3)")
     qa.add_argument("--wer-threshold", type=float, help="WER máximo permitido (0.15 por defecto)")
     qa.set_defaults(func=cmd_qa)
+
+    pronunciation = sub.add_parser("pronunciation", parents=[common], help="Muestra el diccionario de pronunciación")
+    pronunciation.add_argument("project")
+    pronunciation.set_defaults(func=cmd_pronunciation)
+
+    add_pron = sub.add_parser("add-pronunciation", parents=[common], help="Añade una regla, alias o fonema")
+    add_pron.add_argument("project")
+    add_pron.add_argument("kind", choices=["rules", "aliases", "phonemes"])
+    add_pron.add_argument("--find")
+    add_pron.add_argument("--replace")
+    add_pron.add_argument("--term")
+    add_pron.add_argument("--alias")
+    add_pron.add_argument("--word")
+    add_pron.add_argument("--phonemes")
+    add_pron.add_argument("--match-case", action="store_true", help="Distinguir mayúsculas (reglas)")
+    add_pron.add_argument("--substring", action="store_true", help="Reemplazar dentro de palabras (reglas)")
+    add_pron.add_argument("--language", help="Código de idioma (ej. es); por defecto, todos")
+    add_pron.set_defaults(func=cmd_add_pronunciation)
+
+    del_pron = sub.add_parser("delete-pronunciation", parents=[common], help="Elimina una entrada del diccionario")
+    del_pron.add_argument("project")
+    del_pron.add_argument("kind", choices=["rules", "aliases", "phonemes"])
+    del_pron.add_argument("entry")
+    del_pron.set_defaults(func=cmd_delete_pronunciation)
+
+    preview_pron = sub.add_parser("preview-pronunciation", parents=[common], help="Muestra el texto reescrito para TTS")
+    preview_pron.add_argument("project")
+    preview_pron.add_argument("text", nargs="?")
+    preview_pron.set_defaults(func=cmd_preview_pronunciation)
+
+    export_lex = sub.add_parser("export-lexicon", parents=[common], help="Exporta el lexicón a JSON o PLS (XML)")
+    export_lex.add_argument("project")
+    export_lex.add_argument("--format", default="json", choices=["json", "pls"])
+    export_lex.add_argument("-o", "--output")
+    export_lex.set_defaults(func=cmd_export_lexicon)
+
+    import_lex = sub.add_parser("import-lexicon", parents=[common], help="Importa un lexicón JSON o PLS")
+    import_lex.add_argument("project")
+    import_lex.add_argument("file")
+    import_lex.add_argument("--merge", action="store_true", help="Combina con el diccionario actual")
+    import_lex.set_defaults(func=cmd_import_lexicon)
 
     ducking = sub.add_parser("ducking", parents=[common], help="Configura el ducking de música bajo la voz")
     ducking.add_argument("project")

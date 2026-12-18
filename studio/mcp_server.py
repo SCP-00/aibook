@@ -223,6 +223,111 @@ TOOLS = [
         },
     },
     {
+        "name": "list_pronunciation",
+        "description": "Muestra el diccionario de pronunciación del proyecto: reglas, alias y fonemas.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}},
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "add_pronunciation_entry",
+        "description": "Añade una regla (find/replace), un alias (term/alias) o un fonema (word/phonemes) al diccionario del proyecto. Se aplica antes de generar el audio.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "kind": {"type": "string", "enum": ["rules", "aliases", "phonemes"]},
+                "find": {"type": "string"},
+                "replace": {"type": "string"},
+                "term": {"type": "string"},
+                "alias": {"type": "string"},
+                "word": {"type": "string"},
+                "phonemes": {"type": "string", "description": "Fonemas IPA, ej. ˈaɪ.bʊk"},
+                "match_case": {"type": "boolean", "default": False},
+                "whole_word": {"type": "boolean", "default": True},
+                "language": {"type": "string"},
+            },
+            "required": ["project_id", "kind"],
+        },
+    },
+    {
+        "name": "update_pronunciation_entry",
+        "description": "Edita una entrada existente del diccionario de pronunciación.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "kind": {"type": "string", "enum": ["rules", "aliases", "phonemes"]},
+                "entry_id": {"type": "string"},
+                "find": {"type": "string"},
+                "replace": {"type": "string"},
+                "term": {"type": "string"},
+                "alias": {"type": "string"},
+                "word": {"type": "string"},
+                "phonemes": {"type": "string"},
+                "match_case": {"type": "boolean"},
+                "whole_word": {"type": "boolean"},
+                "enabled": {"type": "boolean"},
+                "language": {"type": "string"},
+            },
+            "required": ["project_id", "kind", "entry_id"],
+        },
+    },
+    {
+        "name": "delete_pronunciation_entry",
+        "description": "Elimina una entrada del diccionario de pronunciación.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "kind": {"type": "string", "enum": ["rules", "aliases", "phonemes"]},
+                "entry_id": {"type": "string"},
+            },
+            "required": ["project_id", "kind", "entry_id"],
+        },
+    },
+    {
+        "name": "preview_pronunciation",
+        "description": "Muestra cómo quedará el texto antes del TTS. Con text revisa un texto; sin text lista los clips que cambian.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "text": {"type": "string"},
+                "language": {"type": "string"},
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "export_lexicon",
+        "description": "Exporta el diccionario como lexicón JSON o PLS (XML). Devuelve el texto o lo guarda en output_path.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "format": {"type": "string", "enum": ["json", "pls"], "default": "json"},
+                "output_path": {"type": "string"},
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "import_lexicon",
+        "description": "Importa un lexicón JSON o PLS desde un archivo local al diccionario del proyecto.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "path": {"type": "string", "description": "Ruta local al archivo .json o .pls"},
+                "merge": {"type": "boolean", "default": False},
+            },
+            "required": ["project_id", "path"],
+        },
+    },
+    {
         "name": "preview_rerender",
         "description": "Muestra qué líneas cambiadas se regenerarían, cuáles están bloqueadas y el costo estimado.",
         "inputSchema": {
@@ -567,6 +672,45 @@ def call_tool(name: str, args: dict) -> dict:
         if fields:
             return tool_result(client.set_ducking(args["project_id"], **fields))
         return tool_result(client.ducking(args["project_id"]))
+    if name == "list_pronunciation":
+        return tool_result(client.pronunciation(args["project_id"]))
+    if name == "add_pronunciation_entry":
+        fields = {key: args[key] for key in (
+            "find", "replace", "term", "alias", "word", "phonemes", "language",
+        ) if key in args}
+        if "match_case" in args:
+            fields["matchCase"] = args["match_case"]
+        if "whole_word" in args:
+            fields["wholeWord"] = args["whole_word"]
+        return tool_result(client.add_pronunciation_entry(args["project_id"], args["kind"], fields))
+    if name == "update_pronunciation_entry":
+        fields = {key: args[key] for key in (
+            "find", "replace", "term", "alias", "word", "phonemes", "enabled", "language",
+        ) if key in args}
+        if "match_case" in args:
+            fields["matchCase"] = args["match_case"]
+        if "whole_word" in args:
+            fields["wholeWord"] = args["whole_word"]
+        return tool_result(client.update_pronunciation_entry(
+            args["project_id"], args["kind"], args["entry_id"], fields,
+        ))
+    if name == "delete_pronunciation_entry":
+        client.delete_pronunciation_entry(args["project_id"], args["kind"], args["entry_id"])
+        return tool_result({"deleted": args["entry_id"]})
+    if name == "preview_pronunciation":
+        return tool_result(client.preview_pronunciation(
+            args["project_id"], args.get("text"), args.get("language"),
+        ))
+    if name == "export_lexicon":
+        content = client.export_lexicon(args["project_id"], args.get("format", "json"))
+        if args.get("output_path"):
+            Path(args["output_path"]).write_text(content, encoding="utf-8")
+            return tool_result({"saved_to": args["output_path"], "characters": len(content)})
+        return tool_result(content)
+    if name == "import_lexicon":
+        return tool_result(client.import_lexicon(
+            args["project_id"], args["path"], bool(args.get("merge", False)),
+        ))
     if name == "preview_rerender":
         return tool_result(client.rerender(
             args["project_id"], True, bool(args.get("include_pending", False)), args.get("clip_ids"),

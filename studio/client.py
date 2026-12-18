@@ -180,6 +180,43 @@ class StudioClient:
             payload["transcripts"] = transcripts
         return self._request("POST", f"/api/projects/{project_id}/qa", payload)
 
+    # ── pronunciation ─────────────────────────────────────────────────────
+    def pronunciation(self, project_id: str) -> dict:
+        return self._request("GET", f"/api/projects/{project_id}/pronunciation")
+
+    def set_pronunciation(self, project_id: str, dictionary: dict) -> dict:
+        return self._request("PUT", f"/api/projects/{project_id}/pronunciation", {"dictionary": dictionary})
+
+    def add_pronunciation_entry(self, project_id: str, kind: str, fields: dict) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/pronunciation/{kind}", fields)
+
+    def update_pronunciation_entry(self, project_id: str, kind: str, entry_id: str, fields: dict) -> dict:
+        return self._request("PATCH", f"/api/projects/{project_id}/pronunciation/{kind}/{entry_id}", fields)
+
+    def delete_pronunciation_entry(self, project_id: str, kind: str, entry_id: str) -> None:
+        self._request("DELETE", f"/api/projects/{project_id}/pronunciation/{kind}/{entry_id}")
+
+    def preview_pronunciation(self, project_id: str, text: Optional[str] = None,
+                              language: Optional[str] = None) -> dict:
+        payload: dict[str, Any] = {}
+        if text is not None:
+            payload["text"] = text
+        if language:
+            payload["language"] = language
+        return self._request("POST", f"/api/projects/{project_id}/pronunciation/preview", payload)
+
+    def export_lexicon(self, project_id: str, fmt: str = "json") -> str:
+        data = self._request("GET", f"/api/projects/{project_id}/pronunciation/export?format={fmt}")
+        return data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else str(data)
+
+    def import_lexicon(self, project_id: str, path: str, merge: bool = False) -> dict:
+        content = Path(path).read_text(encoding="utf-8")
+        query = "?merge=true" if merge else ""
+        return self._request(
+            "POST", f"/api/projects/{project_id}/pronunciation/import{query}",
+            raw=content.encode("utf-8"), headers={"Content-Type": "text/plain; charset=utf-8"},
+        )
+
     # ── ducking ───────────────────────────────────────────────────────────
     def ducking(self, project_id: str) -> dict:
         return self._request("GET", f"/api/projects/{project_id}/ducking")

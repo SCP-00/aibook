@@ -15,6 +15,10 @@ import type {
   QAResult,
   RerenderResult,
   TakesResponse,
+  PronunciationKind,
+  PronunciationPreview,
+  PronunciationResponse,
+  PronunciationScan,
 } from './types'
 
 const BASE = (import.meta.env.VITE_STUDIO_API_URL as string | undefined) ?? '/studio-api'
@@ -140,6 +144,46 @@ export const studioApi = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+  pronunciation: (projectId: string) =>
+    request<PronunciationResponse>(`/api/projects/${projectId}/pronunciation`),
+  addPronunciationEntry: (projectId: string, kind: PronunciationKind, fields: Record<string, unknown>) =>
+    request<PronunciationResponse & { entry: unknown }>(`/api/projects/${projectId}/pronunciation/${kind}`, {
+      method: 'POST',
+      body: JSON.stringify(fields),
+    }),
+  updatePronunciationEntry: (
+    projectId: string,
+    kind: PronunciationKind,
+    entryId: string,
+    fields: Record<string, unknown>,
+  ) =>
+    request<PronunciationResponse & { entry: unknown }>(`/api/projects/${projectId}/pronunciation/${kind}/${entryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(fields),
+    }),
+  deletePronunciationEntry: (projectId: string, kind: PronunciationKind, entryId: string) =>
+    request<void>(`/api/projects/${projectId}/pronunciation/${kind}/${entryId}`, { method: 'DELETE' }),
+  previewPronunciation: (projectId: string, text?: string, language?: string) =>
+    request<PronunciationPreview | PronunciationScan>(
+      `/api/projects/${projectId}/pronunciation/preview`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(text !== undefined ? { text } : {}),
+          ...(language ? { language } : {}),
+        }),
+      },
+    ),
+  exportLexicon: async (projectId: string, format: 'json' | 'pls' = 'json') => {
+    const response = await fetch(`${BASE}/api/projects/${projectId}/pronunciation/export?format=${format}`)
+    if (!response.ok) throw new Error(`No se pudo exportar el lexicón (${response.status})`)
+    return response.text()
+  },
+  importLexicon: (projectId: string, file: File, merge = false) =>
+    request<PronunciationResponse>(
+      `/api/projects/${projectId}/pronunciation/import${merge ? '?merge=true' : ''}`,
+      { method: 'POST', body: file, headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
+    ),
   rerender: (projectId: string, options: { preview?: boolean; includePending?: boolean; clipIds?: string[] }) =>
     request<RerenderResult>(`/api/projects/${projectId}/rerender`, {
       method: 'POST',

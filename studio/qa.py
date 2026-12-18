@@ -144,7 +144,8 @@ def evaluate_clip(
 ) -> dict:
     """Evaluate one clip: returns status, reason, score and metrics."""
     text = str(clip.get("text") or "").strip()
-    expected = expected_seconds(text, words_per_second)
+    reference = str(clip.get("spokenText") or text).strip()
+    expected = expected_seconds(reference, words_per_second)
     result = {
         "clipId": clip.get("id"),
         "text": text[:160],
@@ -191,8 +192,8 @@ def evaluate_clip(
     result["speechRatio"] = round(ratio, 3)
 
     wer_value: Optional[float] = None
-    if transcript is not None and text:
-        detail = word_error_rate(text, transcript)
+    if transcript is not None and reference:
+        detail = word_error_rate(reference, transcript)
         result["wer"] = detail["wer"]
         result["werDetail"] = detail
         wer_value = detail["wer"]

@@ -23,6 +23,7 @@ from typing import Optional
 TAKE_FIELDS = (
     "audio", "peaks", "sourceDuration", "trimStart", "trimEnd", "duration",
     "volume", "fadeIn", "fadeOut", "voice", "language", "attitude", "speed", "seed",
+    "spokenText",
 )
 
 

@@ -9,6 +9,7 @@ import { Inspector } from './components/Inspector'
 import { LeftPanel } from './components/LeftPanel'
 import { PackageModal } from './components/PackageModal'
 import { PreflightModal } from './components/PreflightModal'
+import { PronunciationModal } from './components/PronunciationModal'
 import { QAModal } from './components/QAModal'
 import { RerenderModal } from './components/RerenderModal'
 import { Timeline } from './components/Timeline'
@@ -19,6 +20,7 @@ import type {
   DuckingSettings,
   PackageReport,
   PreflightReport,
+  PronunciationDictionary,
   QAReport,
   QARetry,
   RenderResult,
@@ -81,6 +83,7 @@ export default function StudioPage() {
   const [preflightOpen, setPreflightOpen] = useState(false)
   const [preflightLoading, setPreflightLoading] = useState(false)
   const [preflightReport, setPreflightReport] = useState<PreflightReport | null>(null)
+  const [pronunciationOpen, setPronunciationOpen] = useState(false)
   const [qaOpen, setQaOpen] = useState(false)
   const [qaLoading, setQaLoading] = useState(false)
   const [qaReport, setQaReport] = useState<QAReport | null>(null)
@@ -257,6 +260,10 @@ export default function StudioPage() {
       ...prev,
       ducking: { ...DEFAULT_DUCKING, ...(prev.ducking ?? {}), ...fields },
     } : prev)
+  }, [])
+
+  const updatePronunciation = useCallback((pronunciation: PronunciationDictionary) => {
+    setProject((prev) => prev ? { ...prev, pronunciation } : prev)
   }, [])
 
   const addChapter = useCallback((at?: number) => {
@@ -901,6 +908,7 @@ export default function StudioPage() {
         onLoudness={setLoudness}
         onPreflight={() => void runPreflight()}
         onQa={() => void runQa()}
+        onPronunciation={() => setPronunciationOpen(true)}
         onRerender={() => void runRerender(true)}
         onPackage={() => void runPackage()}
       />
@@ -1088,6 +1096,16 @@ export default function StudioPage() {
         onRun={() => void runRerender(false)}
         onClose={() => setRerenderOpen(false)}
       />
+
+      {project ? (
+        <PronunciationModal
+          open={pronunciationOpen}
+          projectId={project.id}
+          language={project.language}
+          onClose={() => setPronunciationOpen(false)}
+          onUpdate={updatePronunciation}
+        />
+      ) : null}
 
       <QAModal
         open={qaOpen}

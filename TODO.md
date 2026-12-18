@@ -43,8 +43,9 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
       Guardar tomas por línea, escuchar y fijar una.
 - [x] **Regenerar solo líneas cambiadas y bloquear clips** — `studio/rerender.py`.
       Vista previa del costo y protección de líneas terminadas.
-- [ ] **Diccionario de pronunciación** — `studio/pronunciation.py`.
+- [x] **Diccionario de pronunciación** — `studio/pronunciation.py`.
       Reglas por proyecto, alias y fonemas, importar/exportar lexicón.
+      Se aplica al generar (campo `spokenText`), API, CLI, MCP y modal en la UI.
 - [ ] **Etiquetas de voz sintética y cumplimiento** — `studio/compliance.py`.
       Metadatos y aviso de voz sintética en la exportación.
 

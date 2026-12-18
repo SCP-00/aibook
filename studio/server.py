@@ -43,6 +43,7 @@ try:
         importers as importers_module,
         loudness as loudness_module,
         preflight as preflight_module,
+        pronunciation as pronunciation_module,
         qa as qa_module,
         render as render_module,
         rerender as rerender_module,
@@ -56,6 +57,7 @@ except ImportError:  # running as a script from studio/
     import importers as importers_module
     import loudness as loudness_module
     import preflight as preflight_module
+    import pronunciation as pronunciation_module
     import qa as qa_module
     import render as render_module
     import rerender as rerender_module
@@ -394,6 +396,7 @@ def new_project(title: str, language: str = "es", description: str = "") -> dict
         "tracks": [dict(track) for track in DEFAULT_TRACKS],
         "clips": [],
         "ducking": dict(ducking_module.DEFAULT_SETTINGS),
+        "pronunciation": pronunciation_module.default_dictionary(),
         "createdAt": stamp,
         "updatedAt": stamp,
     }
@@ -503,9 +506,14 @@ async def get_project(project_id: str) -> dict:
 @app.put("/api/projects/{project_id}")
 async def update_project(project_id: str, payload: dict = Body(...)) -> dict:
     current = load_project(project_id)
-    for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters", "ducking"):
+    for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters", "ducking", "pronunciation"):
         if key in payload:
-            current[key] = ducking_module.normalize_settings(payload[key]) if key == "ducking" else payload[key]
+            if key == "ducking":
+                current[key] = ducking_module.normalize_settings(payload[key])
+            elif key == "pronunciation":
+                current[key] = pronunciation_module.normalize_dictionary(payload[key])
+            else:
+                current[key] = payload[key]
     return save_project(current)
 
 
@@ -529,6 +537,134 @@ async def set_ducking(project_id: str, payload: dict = Body(default={})) -> dict
     project["ducking"] = ducking_module.normalize_settings(merged)
     save_project(project)
     return {"projectId": project_id, "ducking": project["ducking"]}
+
+
+def pronunciation_payload(project_id: str, data: dict) -> dict:
+    return {
+        "projectId": project_id,
+        "pronunciation": data,
+        "summary": pronunciation_module.summary(data),
+    }
+
+
+@app.get("/api/projects/{project_id}/pronunciation")
+async def get_pronunciation(project_id: str) -> dict:
+    project = load_project(project_id)
+    return pronunciation_payload(project_id, pronunciation_module.get_dictionary(project))
+
+
+@app.put("/api/projects/{project_id}/pronunciation")
+async def set_pronunciation(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    body = payload if isinstance(payload, dict) else {}
+    source = body.get("dictionary") if isinstance(body.get("dictionary"), dict) else body
+    data = pronunciation_module.normalize_dictionary(source)
+    project["pronunciation"] = data
+    save_project(project)
+    return pronunciation_payload(project_id, data)
+
+
+@app.post("/api/projects/{project_id}/pronunciation/preview")
+async def preview_pronunciation(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    body = payload if isinstance(payload, dict) else {}
+    data = pronunciation_module.get_dictionary(project)
+    if body.get("text") is not None:
+        preview = pronunciation_module.preview_text(
+            str(body.get("text") or ""), data, body.get("language") or project.get("language"),
+        )
+        return {"projectId": project_id, **preview}
+    changes = []
+    for clip in rerender_module.voice_clips(project):
+        preview = pronunciation_module.preview_text(
+            str(clip.get("text") or ""), data,
+            clip.get("language") or project.get("language"),
+        )
+        if preview["changed"]:
+            preview.pop("changed", None)
+            changes.append({"clipId": clip.get("id"), **preview})
+    return {"projectId": project_id, "changed": len(changes), "changes": changes}
+
+
+@app.get("/api/projects/{project_id}/pronunciation/export")
+async def export_pronunciation(project_id: str, format: str = Query("json")) -> Response:
+    project = load_project(project_id)
+    fmt = str(format or "json").lower()
+    if fmt not in ("json", "pls"):
+        raise HTTPException(400, "Formato de lexicón no soportado (usa json o pls)")
+    content = pronunciation_module.export_lexicon(
+        pronunciation_module.get_dictionary(project), fmt,
+    )
+    media = "application/json" if fmt == "json" else "application/xml"
+    return Response(
+        content,
+        media_type=f"{media}; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{project_id}-lexicon.{fmt}"'},
+    )
+
+
+@app.post("/api/projects/{project_id}/pronunciation/import")
+async def import_pronunciation(
+    project_id: str, request: Request, merge: bool = Query(False),
+) -> dict:
+    raw = await request.body()
+    try:
+        incoming = pronunciation_module.import_lexicon(raw)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    project = load_project(project_id)
+    current = pronunciation_module.get_dictionary(project)
+    data = pronunciation_module.merge_dictionaries(current, incoming) if merge else incoming
+    project["pronunciation"] = data
+    save_project(project)
+    return pronunciation_payload(project_id, data)
+
+
+@app.post("/api/projects/{project_id}/pronunciation/{kind}", status_code=201)
+async def add_pronunciation_entry(project_id: str, kind: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    data = pronunciation_module.get_dictionary(project)
+    try:
+        entry = pronunciation_module.add_entry(data, kind, payload if isinstance(payload, dict) else {})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    project["pronunciation"] = data
+    save_project(project)
+    return {**pronunciation_payload(project_id, data), "entry": entry}
+
+
+@app.patch("/api/projects/{project_id}/pronunciation/{kind}/{entry_id}")
+async def update_pronunciation_entry(
+    project_id: str, kind: str, entry_id: str, payload: dict = Body(default={}),
+) -> dict:
+    project = load_project(project_id)
+    data = pronunciation_module.get_dictionary(project)
+    try:
+        entry = pronunciation_module.update_entry(
+            data, kind, entry_id, payload if isinstance(payload, dict) else {},
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not entry:
+        raise HTTPException(404, "Entrada de pronunciación no encontrada")
+    project["pronunciation"] = data
+    save_project(project)
+    return {**pronunciation_payload(project_id, data), "entry": entry}
+
+
+@app.delete("/api/projects/{project_id}/pronunciation/{kind}/{entry_id}", status_code=204)
+async def delete_pronunciation_entry(project_id: str, kind: str, entry_id: str) -> None:
+    project = load_project(project_id)
+    data = pronunciation_module.get_dictionary(project)
+    try:
+        removed = pronunciation_module.remove_entry(data, kind, entry_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not removed:
+        raise HTTPException(404, "Entrada de pronunciación no encontrada")
+    project["pronunciation"] = data
+    save_project(project)
+    return None
 
 
 @app.delete("/api/projects/{project_id}", status_code=204)
@@ -784,8 +920,9 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
     voice = resolve_voice(project, clip)
     language = resolve_language(project, clip)
     speed = resolve_speed(project, clip)
+    spoken = pronunciation_module.apply_text(text, pronunciation_module.get_dictionary(project), language)
     payload = {
-        "input": text,
+        "input": spoken,
         "lang": language,
         "voice": voice,
         "seed": int(clip.get("seed") or 42),
@@ -819,6 +956,7 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
             "peaks": peaks_of(data),
             "status": "ready",
             "error": None,
+            "spokenText": spoken,
             "generatedAt": now_iso(),
             "audioSignature": rerender_module.clip_signature(clip),
         })
