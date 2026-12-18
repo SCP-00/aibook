@@ -20,8 +20,8 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { ChangePasswordDialog } from '@/components/users/ChangePasswordDialog'
-import { useAuth } from '@/contexts/AuthContext'
-import { useUserPreferences } from '@/contexts/UserPreferencesContext'
+import { useAuth } from '@/contexts/useAuth'
+import { useUserPreferences } from '@/contexts/useUserPreferences'
 import { authApi } from '@/lib/api'
 import type { PasswordChangeRequest } from '@/types/auth'
 
@@ -52,7 +52,7 @@ export default function Settings() {
     try {
       await updatePreferences({ default_backend: value as 'local' | 'aliyun' })
       toast.success(value === 'local' ? t('settings:switchedToLocal') : t('settings:switchedToAliyun'))
-    } catch (error) {
+    } catch {
       toast.error(t('settings:saveFailed'))
     }
   }
@@ -64,8 +64,8 @@ export default function Settings() {
       await refetchPreferences()
       form.reset()
       toast.success(t('settings:apiKeyUpdated'))
-    } catch (error: any) {
-      toast.error(error.message || t('settings:apiKeyVerifyFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('settings:apiKeyVerifyFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -81,8 +81,8 @@ export default function Settings() {
         toast.error(result.message || t('settings:apiKeyVerifyFailed'))
       }
       await refetchPreferences()
-    } catch (error: any) {
-      toast.error(error.message || t('settings:verifyFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('settings:verifyFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -98,8 +98,8 @@ export default function Settings() {
       await authApi.deleteAliyunKey()
       await refetchPreferences()
       toast.success(t('settings:keyDeleted'))
-    } catch (error: any) {
-      toast.error(error.message || t('settings:deleteFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('settings:deleteFailed'))
     } finally {
       setIsLoading(false)
     }
@@ -111,8 +111,8 @@ export default function Settings() {
       await authApi.changePassword(data)
       toast.success(t('settings:passwordChangeSuccess'))
       setShowPasswordDialog(false)
-    } catch (error: any) {
-      toast.error(error.message || t('settings:passwordChangeFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('settings:passwordChangeFailed'))
       throw error
     } finally {
       setIsPasswordLoading(false)

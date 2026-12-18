@@ -25,7 +25,7 @@ import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
 import { authApi } from '@/lib/api'
-import { useUserPreferences } from '@/contexts/UserPreferencesContext'
+import { useUserPreferences } from '@/contexts/useUserPreferences'
 
 const createApiKeySchema = (t: (key: string) => string) => z.object({
   api_key: z.string().min(1, t('auth:validation.apiKeyRequired')),
@@ -61,7 +61,7 @@ export function OnboardingDialog({ open, onComplete }: OnboardingDialogProps) {
       })
       toast.success(t('onboarding:skipSuccess'))
       onComplete()
-    } catch (error) {
+    } catch {
       toast.error(t('onboarding:operationFailed'))
     }
   }
@@ -83,7 +83,7 @@ export function OnboardingDialog({ open, onComplete }: OnboardingDialogProps) {
       })
       toast.success(backend === 'local' ? t('onboarding:configComplete') : t('onboarding:configCompleteAliyun'))
       onComplete()
-    } catch (error) {
+    } catch {
       toast.error(t('onboarding:saveFailed'))
     } finally {
       setIsLoading(false)
@@ -96,8 +96,8 @@ export function OnboardingDialog({ open, onComplete }: OnboardingDialogProps) {
       await authApi.setAliyunKey(data.api_key)
       await refetchPreferences()
       await handleComplete('aliyun')
-    } catch (error: any) {
-      toast.error(error.message || t('onboarding:verifyFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('onboarding:verifyFailed'))
     } finally {
       setIsLoading(false)
     }

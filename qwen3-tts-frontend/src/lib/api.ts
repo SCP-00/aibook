@@ -38,8 +38,8 @@ interface ValidationError {
   type: string
   loc: string[]
   msg: string
-  input?: any
-  ctx?: any
+  input?: unknown
+  ctx?: Record<string, unknown>
 }
 
 const FIELD_NAMES: Record<string, string> = {
@@ -99,12 +99,13 @@ const formatValidationErrors = (errors: ValidationError[]): string => {
   }).join('; ')
 }
 
-export const formatApiError = (error: any): string => {
+export const formatApiError = (error: unknown): string => {
+  if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : String(error)
   if (!error.response) {
     if (error.message === 'Network Error' || !navigator.onLine) {
       return '网络连接失败，请检查您的网络连接'
     }
-    return error.message || '请求失败，请稍后重试'
+    return (error instanceof Error && error.message) || '请求失败，请稍后重试'
   }
 
   const status = error.response.status
@@ -117,7 +118,7 @@ export const formatApiError = (error: any): string => {
           return data.detail
         }
         if (Array.isArray(data.detail)) {
-          return data.detail.map((err: any) => err.msg || err.message).join('; ')
+          return data.detail.map((err: {msg?:string; message?:string}) => err.msg || err.message).join('; ')
         }
       }
       return '请求参数错误，请检查输入'
@@ -316,7 +317,8 @@ const normalizeJobType = (jobType: string): JobType => {
   return typeMap[jobType] || jobType as JobType
 }
 
-const normalizeJob = (job: any): Job => {
+type ApiJob = Job & {job_type?: string; input_params?: Job['parameters'] | string}
+const normalizeJob = (job: ApiJob): Job => {
   let parameters = job.input_params || job.parameters || {}
 
   if (typeof parameters === 'string') {
@@ -331,21 +333,21 @@ const normalizeJob = (job: any): Job => {
   return {
     ...job,
     type: normalizeJobType(job.job_type || job.type),
-    parameters,
+    parameters: parameters as Job["parameters"],
     audio_url: job.download_url || job.audio_url,
   }
 }
 
 export const jobApi = {
   getJob: async (id: number): Promise<Job> => {
-    const response = await apiClient.get<any>(API_ENDPOINTS.JOBS.GET(id))
+    const response = await apiClient.get<ApiJob>(API_ENDPOINTS.JOBS.GET(id))
     return normalizeJob(response.data)
   },
 
   listJobs: async (skip = 0, limit = 100, status?: string): Promise<JobListResponse> => {
-    const params: Record<string, any> = { skip, limit }
+    const params: Record<string, string | number> = { skip, limit }
     if (status) params.status = status
-    const response = await apiClient.get<any>(API_ENDPOINTS.JOBS.LIST, { params })
+    const response = await apiClient.get<JobListResponse>(API_ENDPOINTS.JOBS.LIST, { params })
     return {
       ...response.data,
       jobs: response.data.jobs.map(normalizeJob),

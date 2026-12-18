@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
@@ -22,21 +22,21 @@ export default function UserManagement() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
 
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     try {
       setIsLoading(true)
       const response = await userApi.listUsers()
       setUsers(response.users)
-    } catch (error: any) {
-      toast.error(error.message || t('user:loadUsersFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('user:loadUsersFailed'))
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [t])
 
   useEffect(() => {
     loadUsers()
-  }, [])
+  }, [loadUsers])
 
   const handleCreateUser = () => {
     setSelectedUser(null)
@@ -69,8 +69,8 @@ export default function UserManagement() {
       }
       setUserDialogOpen(false)
       await loadUsers()
-    } catch (error: any) {
-      toast.error(error.message || t('user:operationFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('user:operationFailed'))
     } finally {
       setIsSubmitting(false)
     }
@@ -85,8 +85,8 @@ export default function UserManagement() {
       toast.success(t('user:userDeleteSuccess'))
       setDeleteDialogOpen(false)
       await loadUsers()
-    } catch (error: any) {
-      toast.error(error.message || t('user:deleteFailed'))
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('user:deleteFailed'))
     } finally {
       setIsSubmitting(false)
     }

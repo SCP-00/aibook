@@ -115,7 +115,7 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
         try {
           const wavBlob = await convertToWav(rawBlob)
           setAudioBlob(wavBlob)
-        } catch (err) {
+        } catch {
           setError('音频转换失败')
           setAudioBlob(null)
         }
@@ -167,7 +167,7 @@ export function useAudioRecorder(): UseAudioRecorderReturn {
             try {
               const wavBlob = await convertToWav(rawBlob)
               setAudioBlob(wavBlob)
-            } catch (err) {
+            } catch {
               setError('音频转换失败')
               setAudioBlob(null)
             }

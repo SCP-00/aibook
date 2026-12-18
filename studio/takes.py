@@ -13,6 +13,12 @@ project JSON.
 """
 from __future__ import annotations
 
+if __package__:
+    from .history import atomic_json
+else:
+    from history import atomic_json
+
+import hashlib
 import json
 import re
 import uuid
@@ -21,9 +27,9 @@ from pathlib import Path
 from typing import Optional
 
 TAKE_FIELDS = (
-    "audio", "peaks", "sourceDuration", "trimStart", "trimEnd", "duration",
+    "sourceDuration", "trimStart", "trimEnd", "duration",
     "volume", "fadeIn", "fadeOut", "voice", "language", "attitude", "speed", "seed",
-    "spokenText",
+    "spokenText", "audioSignature", "levelReport", "referenceId",
 )
 
 
@@ -51,17 +57,32 @@ class TakeStore:
             return {"projectId": project_id, "clips": {}}
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            return {"projectId": project_id, "clips": {}}
+        except (OSError, ValueError) as exc:
+            raise ValueError("Historial de tomas ilegible. Se conserva el original.") from exc
         if not isinstance(data, dict) or not isinstance(data.get("clips"), dict):
-            return {"projectId": project_id, "clips": {}}
+            raise ValueError("Historial de tomas inválido")
+        # Older builds copied the WAV, then accidentally pointed the entry
+        # back at the mutable clip. Resolve the copy by its original take ID.
+        for entry in data["clips"].values():
+            for take in entry.get("takes", []):
+                tid = take.get("id", "")
+                if not re.fullmatch(r"take_[0-9a-f]+", tid):
+                    continue
+                name = f"{project_id}_take_{tid}.wav"
+                if take.get("audio") != name:
+                    if (self.root.parent / "audio" / name).is_file():
+                        take["legacyAudio"] = take.get("audio")
+                        take["audio"] = name
+                        take.pop("unverified", None)
+                    else:
+                        take["unverified"] = True
         data["projectId"] = project_id
         return data
 
     def _save(self, project_id: str, data: dict) -> None:
         path = self._path(project_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_json(path, data)
 
     def list(self, project_id: str, clip_id: str) -> dict:
         data = self.load(project_id)
@@ -96,12 +117,15 @@ class TakeStore:
         take_file = f"{safe_project_id(project_id)}_take_{take_id}.wav"
         target = Path(audio_dir) / take_file
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(source_path.read_bytes())
+        raw = source_path.read_bytes()
+        with target.open("xb") as stream:
+            stream.write(raw)
         number = len(entry["takes"]) + 1
         take = {
             "id": take_id,
             "clipId": clip_id,
             "audio": take_file,
+            "sha256": hashlib.sha256(raw).hexdigest(),
             "label": str(label or "").strip() or f"Toma {number}",
             "source": source,
             "createdAt": now_iso(),

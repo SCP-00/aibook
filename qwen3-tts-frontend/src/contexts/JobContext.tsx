@@ -1,22 +1,11 @@
-import { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect, type ReactNode } from 'react'
+import { JobContext } from './useJob'
+import { isAxiosError } from 'axios'
+import { useState, useCallback, useMemo, useRef, useEffect, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { jobApi } from '@/lib/api'
 import type { Job, JobStatus } from '@/types/job'
 import { POLL_INTERVAL } from '@/lib/constants'
-import { useHistoryContext } from '@/contexts/HistoryContext'
-
-interface JobContextType {
-  currentJob: Job | null
-  status: JobStatus | null
-  error: string | null
-  elapsedTime: number
-  startJob: (jobId: number) => void
-  stopJob: () => void
-  resetJob: () => void
-  loadCompletedJob: (job: Job) => void
-}
-
-const JobContext = createContext<JobContextType | undefined>(undefined)
+import { useHistoryContext } from '@/contexts/useHistoryContext'
 
 export function JobProvider({ children }: { children: ReactNode }) {
   const [currentJob, setCurrentJob] = useState<Job | null>(null)
@@ -77,18 +66,18 @@ export function JobProvider({ children }: { children: ReactNode }) {
           toast.success('任务完成！')
           try {
             historyRefresh()
-          } catch {}
+          } catch { /* Optional browser storage or cleanup unavailable. */ }
         } else if (job.status === 'failed') {
           clearIntervals()
           setError(job.error_message || '任务失败')
           toast.error(job.error_message || '任务失败')
           try {
             historyRefresh()
-          } catch {}
+          } catch { /* Optional browser storage or cleanup unavailable. */ }
         }
-      } catch (error: any) {
+      } catch (error) {
         clearIntervals()
-        const message = error.response?.data?.detail || '获取任务状态失败'
+        const message = (isAxiosError(error) && error.response?.data?.detail) || '获取任务状态失败'
         setError(message)
         toast.error(message)
       }
@@ -126,12 +115,4 @@ export function JobProvider({ children }: { children: ReactNode }) {
       {children}
     </JobContext.Provider>
   )
-}
-
-export function useJob() {
-  const context = useContext(JobContext)
-  if (!context) {
-    throw new Error('useJob must be used within JobProvider')
-  }
-  return context
 }

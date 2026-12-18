@@ -44,8 +44,8 @@ export function useHistory(): UseHistoryReturn {
         setJobs(response.jobs)
       }
       setTotal(response.total)
-    } catch (error: any) {
-      const errorMessage = error.message || '加载历史记录失败'
+    } catch (error) {
+      const errorMessage = (error instanceof Error && error.message) || '加载历史记录失败'
       setError(errorMessage)
       toast.error(errorMessage)
     } finally {
@@ -81,7 +81,7 @@ export function useHistory(): UseHistoryReturn {
     try {
       await jobApi.deleteJob(id)
       toast.success('删除成功')
-    } catch (error) {
+    } catch {
       setJobs(previousJobs)
       setTotal(previousTotal)
       toast.error('删除失败')

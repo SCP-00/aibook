@@ -1,0 +1,6 @@
+**
+!docker/frontend/nginx.conf
+!qwen3-tts-frontend/**
+qwen3-tts-frontend/node_modules
+qwen3-tts-frontend/dist
+qwen3-tts-frontend/.env*

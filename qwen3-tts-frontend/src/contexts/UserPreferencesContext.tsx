@@ -1,21 +1,10 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { UserPreferencesContext } from './useUserPreferences'
+import { useCallback, useState, useEffect, type ReactNode } from 'react'
 import { authApi } from '@/lib/api'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth } from '@/contexts/useAuth'
 import type { UserPreferences } from '@/types/auth'
 import i18n from '@/locales'
 import { loadFontsForLanguage, detectBrowserLanguage } from '@/lib/fontManager'
-
-interface UserPreferencesContextType {
-  preferences: UserPreferences | null
-  isLoading: boolean
-  updatePreferences: (prefs: Partial<UserPreferences>) => Promise<void>
-  hasAliyunKey: boolean
-  refetchPreferences: () => Promise<void>
-  isBackendAvailable: (backend: string) => boolean
-  changeLanguage: (lang: 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'ko-KR') => Promise<void>
-}
-
-const UserPreferencesContext = createContext<UserPreferencesContextType | undefined>(undefined)
 
 export function UserPreferencesProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth()
@@ -23,7 +12,7 @@ export function UserPreferencesProvider({ children }: { children: ReactNode }) {
   const [hasAliyunKey, setHasAliyunKey] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
-  const fetchPreferences = async () => {
+  const fetchPreferences = useCallback(async () => {
     if (!isAuthenticated || !user) {
       const browserLang = detectBrowserLanguage()
       loadFontsForLanguage(browserLang)
@@ -48,7 +37,7 @@ export function UserPreferencesProvider({ children }: { children: ReactNode }) {
 
       const cacheKey = `user_preferences_${user.id}`
       localStorage.setItem(cacheKey, JSON.stringify(prefs))
-    } catch (error) {
+    } catch {
       const cacheKey = `user_preferences_${user.id}`
       const cached = localStorage.getItem(cacheKey)
       if (cached) {
@@ -65,11 +54,11 @@ export function UserPreferencesProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [isAuthenticated, user])
 
   useEffect(() => {
     fetchPreferences()
-  }, [isAuthenticated, user?.id])
+  }, [fetchPreferences])
 
   const updatePreferences = async (partialPrefs: Partial<UserPreferences>) => {
     if (!preferences || !user) return
@@ -117,12 +106,4 @@ export function UserPreferencesProvider({ children }: { children: ReactNode }) {
       {children}
     </UserPreferencesContext.Provider>
   )
-}
-
-export function useUserPreferences() {
-  const context = useContext(UserPreferencesContext)
-  if (!context) {
-    throw new Error('useUserPreferences must be used within UserPreferencesProvider')
-  }
-  return context
 }

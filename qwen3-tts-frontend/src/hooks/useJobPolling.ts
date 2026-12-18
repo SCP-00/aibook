@@ -1,4 +1,4 @@
-import { useJob } from '@/contexts/JobContext'
+import { useJob } from '@/contexts/useJob'
 
 export function useJobPolling() {
   const { currentJob, status, error, elapsedTime, startJob, stopJob, resetJob, loadCompletedJob } = useJob()

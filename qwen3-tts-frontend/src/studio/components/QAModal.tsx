@@ -9,6 +9,7 @@ interface QAModalProps {
   onClose: () => void
   onRun: () => void
   onRetry: () => void
+  onJump: (id:string) => void
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -29,7 +30,7 @@ const STATUS_LABEL: Record<string, string> = {
   ok: 'Bien',
 }
 
-export function QAModal({ open, loading, report, retries, onClose, onRun, onRetry }: QAModalProps) {
+export function QAModal({ open, loading, report, retries, onClose, onRun, onRetry, onJump }: QAModalProps) {
   if (!open) return null
   return (
     <div
@@ -102,6 +103,7 @@ export function QAModal({ open, loading, report, retries, onClose, onRun, onRetr
               <div className="space-y-1.5">
                 {report.issues.map((issue) => (
                   <div key={issue.clipId} className="rounded-lg border border-white/5 bg-white/[0.02] px-2.5 py-2">
+                    <button className="float-right text-sky-300" onClick={()=>onJump(issue.clipId)}>Ir a línea →</button>
                     <div className="flex items-center gap-2">
                       <span
                         className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${

@@ -137,8 +137,20 @@ class StudioClient:
         })
         return self._request("POST", f"/api/projects/{project_id}/audio?{query}", raw=path.read_bytes())
 
-    def render(self, project_id: str, loudness: str = "none") -> dict:
-        return self._request("POST", f"/api/projects/{project_id}/render", {"loudness": loudness})
+    def issues(self, project_id: str):
+        return self._request("GET", f"/api/projects/{project_id}/issues")
+
+    def queue(self, project_id: str, action: str = "status", clip_ids=None):
+        path = f"/api/projects/{project_id}/queue"
+        if action == "status":
+            return self._request("GET", path)
+        return self._request("POST", path, {"action": action, "clipIds": clip_ids})
+
+    def direction(self, project_id: str, clip_id: str):
+        return self._request("POST", f"/api/projects/{project_id}/direction", {"clipId": clip_id})
+
+    def render(self, project_id: str, loudness: str = "none", draft: bool = False) -> dict:
+        return self._request("POST", f"/api/projects/{project_id}/render", {"loudness": loudness, "draft": draft})
 
     def preflight(self, project_id: str, loudness: str = "none") -> dict:
         return self._request("POST", f"/api/projects/{project_id}/preflight", {"loudness": loudness})

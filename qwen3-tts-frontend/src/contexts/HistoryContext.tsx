@@ -1,22 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
+import { HistoryContext } from './useHistoryContext'
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
 import { jobApi } from '@/lib/api'
 import type { Job } from '@/types/job'
 import { toast } from 'sonner'
-
-interface HistoryContextType {
-  jobs: Job[]
-  total: number
-  loading: boolean
-  loadingMore: boolean
-  hasMore: boolean
-  error: string | null
-  loadMore: () => Promise<void>
-  refresh: () => Promise<void>
-  retry: () => Promise<void>
-  deleteJob: (id: number) => Promise<void>
-}
-
-const HistoryContext = createContext<HistoryContextType | undefined>(undefined)
 
 export function HistoryProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>([])
@@ -46,8 +32,8 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
         setJobs(response.jobs)
       }
       setTotal(response.total)
-    } catch (error: any) {
-      const errorMessage = error.message || '加载历史记录失败'
+    } catch (error) {
+      const errorMessage = (error instanceof Error && error.message) || '加载历史记录失败'
       setError(errorMessage)
       toast.error(errorMessage)
     } finally {
@@ -83,7 +69,7 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
     try {
       await jobApi.deleteJob(id)
       toast.success('删除成功')
-    } catch (error) {
+    } catch {
       setJobs(previousJobs)
       setTotal(previousTotal)
       toast.error('删除失败')
@@ -115,12 +101,4 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
       {children}
     </HistoryContext.Provider>
   )
-}
-
-export function useHistoryContext() {
-  const context = useContext(HistoryContext)
-  if (!context) {
-    throw new Error('useHistoryContext must be used within HistoryProvider')
-  }
-  return context
 }

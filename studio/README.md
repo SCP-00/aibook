@@ -1,8 +1,42 @@
 # AIbook Studio
 
-Editor de audio por texto, tipo programa de edición de vídeo: pistas, línea de tiempo, formas de onda, recortes, fundidos y mezcla final. Usa ZONOS3-Mini (`http://127.0.0.1:9931`) como motor de voz.
+El estudio recuerda el último libro y la frase seleccionada en este navegador. La vista inicial es **Guion** y el editor de pistas sigue disponible en **Mezcla**. El motor de voz es ZONOS3-Mini (`http://127.0.0.1:9931`).
 
 Incluye un proyecto demo con 34 clips reales ("Fiesta Tech en Tokio") cargado en el primer arranque.
+
+## Crear y revisar
+
+1. En **Biblioteca**, crea un proyecto o importa un EPUB, DOCX, guion JSON o texto normal. Separa los párrafos con saltos de línea. La importación de texto propone una voz española y divide los párrafos largos. Puedes cambiar el título desde Biblioteca.
+2. En **Personajes**, prueba una misma frase con distintas voces. «Aplicar a sus líneas» actualiza las intervenciones desbloqueadas del personaje. «Narrador único» reasigna el guion desbloqueado. Los perfiles guardados se reutilizan en este navegador. Los WAV de referencia permanecen en el servidor de Studio. Usa grabaciones autorizadas.
+3. En **Guion**, filtra por capítulo, estado o personaje. Selecciona una frase para editarla o marca varias casillas. Sin selección se generan las pendientes del filtro actual. La duración indicada es una estimación. La cola usa la media observada al avanzar.
+4. **Pausar** deja terminar la frase en curso. Al cerrar la pestaña, la API continúa trabajando. Al reiniciar la API, la cola recuperada queda en pausa. Reanuda o descarta las pendientes antes de crear otra cola para el libro. Usa un solo proceso de API. Una interrupción abrupta puede requerir repetir la última línea.
+5. **Sugerir** propone ritmo, volumen e intervalo. Para usar IA, define `AIBOOK_OLLAMA_MODEL` con un modelo instalado en Ollama en 127.0.0.1, puerto 11434. Al pedir una sugerencia se envía la frase y su contexto inmediato a esa instancia local. Si el modelo no está configurado o falla, se usan reglas locales. La pantalla identifica el origen. La interpretación vocal depende del motor.
+6. Escucha, compara tomas y aprueba cada intervención. **Lector** permite volver a la frase activa. **Ajustar tiempos** reorganiza las frases según sus duraciones y pausas. Es opcional, se puede deshacer y mantiene fijas la música y el ambiente. Revisa los cruces de voz en Mezcla.
+7. En **Exportar**, salta a cada incidencia, revisa la calidad y configura la sonoridad. Un borrador parcial puede contener silencios o versiones anteriores. La exportación final exige audio vigente en pistas audibles. Los formatos M4B y MP3 usan FFmpeg.
+8. **Herramientas** conserva los accesos del editor anterior, incluido regenerar solo los cambios. En **Mezcla** puedes arrastrar clips a otros proyectos y editar pistas, volumen, fundidos, capítulos y metadatos.
+
+Un conflicto de revisión detiene el guardado. Descarga la copia local antes de recargar y reconciliar cambios. El JSON contiene referencias a WAV. Para una copia completa conserva todo el directorio de datos. El historial y las tomas retienen audios para deshacer. El uso de disco puede crecer con las regeneraciones.
+
+## Pruebas y automatización
+
+Desde la raíz, con el entorno de Studio activado, ejecuta `python studio/test_studio.py`. Para probar síntesis real y exportar en una carpeta temporal usa `python studio/smoke_local.py --port 9931` con el motor en marcha. En qwen3-tts-frontend ejecuta `npm run lint` y `npm run build`.
+
+~~~bash
+python studio/cli.py issues PROYECTO
+python studio/cli.py queue PROYECTO start CLIP1 CLIP2
+python studio/cli.py queue PROYECTO status
+python studio/cli.py queue PROYECTO pause
+python studio/cli.py queue PROYECTO resume
+python studio/cli.py queue PROYECTO retry
+python studio/cli.py direction PROYECTO CLIP1
+python studio/cli.py render PROYECTO --draft
+~~~
+
+En MCP se llaman `export_issues`, `generation_queue`, `suggest_direction` y `render_project` (draft opcional). La acción clear descarta la lista sin borrar los audios generados.
+
+## Docker opcional
+
+Desde la raíz ejecuta `docker compose -f docker/docker-compose.studio.yml up --build`. Abre http://127.0.0.1:5173/studio. Los proyectos usan el volumen studio-data. Configura ZONOS_URL con una dirección accesible desde el contenedor. Por defecto usa host.docker.internal en el puerto 9931. El inicio automático del motor desde Studio solo está disponible en Windows nativo. El despliegue clásico sigue en docker/docker-compose.yml. La API de Studio está diseñada para uso local, sin autenticación.
 
 ## Arranque
 
@@ -13,8 +47,8 @@ cd aibook
 python -m venv .venv-studio
 .venv-studio/Scripts/python.exe -m pip install -r studio/requirements.txt
 
-# 2) Servidor ZONOS3-Mini (en otra terminal)
-powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\andyh\Documents\Projects\TTS\scripts\start-zonos.ps1"
+# 2) En otra terminal PowerShell, define AIBOOK_ZONOS_SCRIPT con la ruta del lanzador de tu motor
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:AIBOOK_ZONOS_SCRIPT"
 
 # 3) API del estudio (:8787)
 .venv-studio/Scripts/python.exe studio/cli.py serve

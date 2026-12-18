@@ -236,7 +236,7 @@ def cmd_generate(args) -> None:
 
 
 def cmd_render(args) -> None:
-    result = client.render(args.project, args.loudness)
+    result = client.render(args.project, args.loudness, args.draft)
     if args.output:
         target = client.download(result["url"], args.output)
         print(f"WAV -> {target}  ({result['duration']} s, {result.get('lufs')} LUFS, pico {result.get('peakDb')} dB)")
@@ -760,6 +760,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     render = sub.add_parser("render", parents=[common], help="Mezcla el proyecto a WAV")
     render.add_argument("project")
+    render.add_argument("--draft", action="store_true", help="Crear un borrador WAV parcial")
+    issues = sub.add_parser("issues", parents=[common], help="Comprobar audio antes de exportar")
+    issues.add_argument("project")
+    issues.set_defaults(func=lambda args: emit(client.issues(args.project), args.json))
+    direction = sub.add_parser("direction", parents=[common], help="Sugerir interpretación")
+    direction.add_argument("project")
+    direction.add_argument("clip")
+    direction.set_defaults(func=lambda args: emit(client.direction(args.project, args.clip), args.json))
+    queue = sub.add_parser("queue", parents=[common], help="Cola persistente de síntesis")
+    queue.add_argument("project")
+    queue.add_argument("action", choices=["status", "start", "pause", "resume", "retry", "clear"])
+    queue.add_argument("ids", nargs="*")
+    queue.set_defaults(func=lambda args: emit(client.queue(args.project, args.action, args.ids), args.json))
     render.add_argument("-o", "--output")
     render.add_argument("--loudness", default="none",
                          choices=["none", "podcast-stereo", "podcast-mono", "audiobook-acx"],

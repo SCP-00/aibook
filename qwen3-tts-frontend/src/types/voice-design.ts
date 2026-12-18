@@ -5,7 +5,7 @@ export interface VoiceDesign {
   backend_type: 'local' | 'aliyun'
   instruct: string
   aliyun_voice_id?: string
-  meta_data?: Record<string, any>
+  meta_data?: Record<string, unknown>
   preview_text?: string
   created_at: string
   last_used: string
@@ -17,7 +17,7 @@ export interface VoiceDesignCreate {
   instruct: string
   backend_type: 'local' | 'aliyun'
   aliyun_voice_id?: string
-  meta_data?: Record<string, any>
+  meta_data?: Record<string, unknown>
   preview_text?: string
 }
 

@@ -20,7 +20,7 @@ Esta carpeta contiene un audiolibro de prueba real generado con **ZONOS3-Mini** 
 1. Servidor ZONOS3-Mini arrancado:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\andyh\Documents\Projects\TTS\scripts\start-zonos.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:AIBOOK_ZONOS_SCRIPT"
 # espera a que http://127.0.0.1:9931/health devuelva {"status":"ok"}
 ```
 

@@ -93,16 +93,23 @@ def integrated_loudness(data: np.ndarray, sr: int) -> float:
     x = np.asarray(data, dtype=np.float32)
     if len(x) == 0:
         return -70.0
-    filtered = k_weight(x, sr).astype(np.float64)
     block = max(1, int(round(0.4 * sr)))
     step = max(1, int(round(0.1 * sr)))
-    if len(filtered) < block:
-        ms = float(np.mean(filtered ** 2))
+    if len(x) < block:
+        ms = float(np.mean(k_weight(x, sr).astype(np.float64) ** 2))
         return round(-0.691 + 10.0 * math.log10(max(ms, 1e-12)), 2)
-    power = filtered ** 2
-    cumulative = np.concatenate(([0.0], np.cumsum(power)))
-    starts = np.arange(0, len(filtered) - block + 1, step)
-    ms = (cumulative[starts + block] - cumulative[starts]) / block
+    # Keep the FFT bounded. Preserve a second of filter history and include
+    # the full tail of every overlapping 400 ms window across chunk edges.
+    count = (len(x) - block) // step + 1
+    ms = np.empty(count, dtype=np.float64)
+    for i in range(0, count, 120):
+        size = min(120, count - i)
+        left = max(0, i * step - sr)
+        right = (i + size - 1) * step + block
+        filtered = k_weight(x[left:right], sr).astype(np.float64)
+        cumulative = np.concatenate(([0.0], np.cumsum(filtered ** 2)))
+        starts = (np.arange(size) + i) * step - left
+        ms[i:i+size] = (cumulative[starts + block] - cumulative[starts]) / block
     loudness = -0.691 + 10.0 * np.log10(np.maximum(ms, 1e-12))
     mask = loudness > -70.0
     if not np.any(mask):
@@ -116,13 +123,14 @@ def integrated_loudness(data: np.ndarray, sr: int) -> float:
 
 
 def peak_db(data: np.ndarray) -> float:
-    peak = float(np.max(np.abs(data))) if len(data) else 0.0
+    peak = float(max(np.max(data), -np.min(data))) if len(data) else 0.0
     return round(20.0 * math.log10(peak), 2) if peak > 0 else -120.0
 
 
 def rms_db(data: np.ndarray) -> float:
-    x = np.asarray(data, dtype=np.float64)
-    rms = math.sqrt(float(np.mean(x ** 2))) if len(x) else 0.0
+    energy = sum(float(np.sum(np.square(data[i:i+524288], dtype=np.float64)))
+                 for i in range(0, len(data), 524288))
+    rms = math.sqrt(energy / len(data)) if len(data) else 0.0
     return round(20.0 * math.log10(rms), 2) if rms > 0 else -120.0
 
 
@@ -135,9 +143,9 @@ def normalize(data: np.ndarray, sr: int, target_lufs: float,
         return x, {"gainDb": 0.0}
     gain_db = target_lufs - current
     out = x * np.float32(10.0 ** (gain_db / 20.0))
-    peak = float(np.max(np.abs(out))) if len(out) else 0.0
+    peak = float(max(np.max(out), -np.min(out))) if len(out) else 0.0
     limit = 10.0 ** (peak_limit_db / 20.0)
     if peak > limit and peak > 0:
-        out = out * np.float32(limit / peak)
+        out *= np.float32(limit / peak)
         gain_db -= 20.0 * math.log10(peak / limit)
-    return out.astype(np.float32), {"gainDb": round(gain_db, 2)}
+    return out.astype(np.float32, copy=False), {"gainDb": round(gain_db, 2)}

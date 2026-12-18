@@ -16,7 +16,7 @@ import { IconLabel } from '@/components/IconLabel'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ttsApi, jobApi } from '@/lib/api'
 import { useJobPolling } from '@/hooks/useJobPolling'
-import { useHistoryContext } from '@/contexts/HistoryContext'
+import { useHistoryContext } from '@/contexts/useHistoryContext'
 import { LoadingState } from '@/components/LoadingState'
 import { AudioPlayer } from '@/components/AudioPlayer'
 import { FileUploader } from '@/components/FileUploader'
@@ -102,7 +102,7 @@ function VoiceCloneForm() {
       try {
         const langs = await ttsApi.getLanguages()
         setLanguages(langs)
-      } catch (error) {
+      } catch {
         toast.error(t('loadDataFailed'))
       }
     }
@@ -115,7 +115,7 @@ function VoiceCloneForm() {
     } else if (inputTab === 'upload') {
       setValue('ref_text', '')
     }
-  }, [inputTab, setValue])
+  }, [inputTab, setValue, PRESET_REF_TEXTS])
 
   const handleNextStep = async () => {
     // Validate step 1 fields
@@ -136,8 +136,8 @@ function VoiceCloneForm() {
       startPolling(result.job_id)
       try {
         await refresh()
-      } catch { }
-    } catch (error) {
+      } catch (error) { console.warn("History refresh failed", error) }
+    } catch {
       toast.error(t('taskCreateFailed'))
     } finally {
       setIsLoading(false)
@@ -147,7 +147,7 @@ function VoiceCloneForm() {
   const memoizedAudioUrl = useMemo(() => {
     if (!currentJob) return ''
     return jobApi.getAudioUrl(currentJob.id, currentJob.audio_url)
-  }, [currentJob?.id, currentJob?.audio_url])
+  }, [currentJob])
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -166,7 +166,7 @@ function VoiceCloneForm() {
 
       <div className={step === 1 ? 'block' : 'hidden'}>
         {/* Step 1: Input Selection */}
-        <Tabs value={inputTab} onValueChange={(v) => setInputTab(v as any)} className="w-full">
+        <Tabs value={inputTab} onValueChange={(v) => setInputTab(v as typeof inputTab)} className="w-full">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="upload" className="flex items-center gap-2">
               <FileText className="h-4 w-4" />

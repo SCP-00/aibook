@@ -6,6 +6,7 @@ modules can reuse it (CLI, MCP, tests).
 """
 from __future__ import annotations
 
+from uuid import uuid4
 import copy
 import json
 from pathlib import Path
@@ -14,10 +15,20 @@ from typing import Optional
 MAX_REVISIONS = 60
 
 
+def atomic_json(path: Path, value: dict) -> None:
+    temp = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        temp.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def _clean(project: dict) -> dict:
     """Remove volatile fields so identical states do not add revisions."""
     snapshot = copy.deepcopy(project)
     snapshot.pop("updatedAt", None)
+    snapshot.pop("revision", None)
     return snapshot
 
 
@@ -43,7 +54,7 @@ class ProjectHistory:
         return data
 
     def _write(self, project_id: str, data: dict) -> None:
-        self._path(project_id).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        atomic_json(self._path(project_id), data)
 
     def ensure(self, project: dict) -> None:
         """Create the initial snapshot when the project has no history yet."""

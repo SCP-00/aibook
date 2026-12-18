@@ -7,6 +7,8 @@ interface ReaderModalProps {
   open: boolean
   projectId: string | null
   onClose: () => void
+  onEdit: (id:string)=>void
+  initialId:string|null
 }
 
 const EMOTION_EMOJI: Record<string, string> = {
@@ -36,9 +38,9 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`
 }
 
-export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
+export function ReaderModal({ open, projectId, onClose, onEdit, initialId }: ReaderModalProps) {
   const [data, setData] = useState<StudioReaderResponse | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -46,12 +48,14 @@ export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
   const [scrollTick, setScrollTick] = useState(0)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const lineRefs = useRef<Record<string, HTMLDivElement | null>>({})
-  const lines = data?.lines ?? []
+  const lines = useMemo(() => data?.lines ?? [], [data])
   const usingMix = Boolean(data?.mix?.filename)
   const linesRef = useRef<ReaderLine[]>([])
   const activeRef = useRef(0)
-  linesRef.current = lines
-  activeRef.current = activeIndex
+  useEffect(() => {
+    linesRef.current = lines
+    activeRef.current = activeIndex
+  }, [lines, activeIndex])
 
   const totalDuration = useMemo(() => {
     if (data?.mix?.duration) return data.mix.duration
@@ -71,16 +75,14 @@ export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
   useEffect(() => {
     if (!open || !projectId) return
     let cancelled = false
-    setLoading(true)
-    setError(null)
-    setData(null)
-    setPlaying(false)
-    setTime(0)
-    setActiveIndex(0)
     studioApi.reader(projectId)
       .then((response) => {
         if (cancelled) return
         setData(response)
+        const index = Math.max(0,response.lines.findIndex(c=>c.id===initialId))
+        setActiveIndex(index)
+        setTime(response.lines[index]?.start??0)
+        requestAnimationFrame(()=>lineRefs.current[initialId??'']?.scrollIntoView({block:'center'}))
       })
       .catch((err) => {
         if (cancelled) return
@@ -92,14 +94,7 @@ export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
     return () => {
       cancelled = true
     }
-  }, [open, projectId])
-
-  useEffect(() => {
-    if (!open) {
-      audioRef.current?.pause()
-      setPlaying(false)
-    }
-  }, [open])
+  }, [open, projectId, initialId])
 
   const playLine = useCallback(async (index: number, autoplay = true) => {
     const source = linesRef.current
@@ -157,7 +152,7 @@ export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
       void audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
     } else {
       const current = source[activeRef.current]
-      if (current?.audio && audio.src !== audioUrl(current.audio)) {
+      if (current?.audio && audio.getAttribute("src") !== audioUrl(current.audio)) {
         void playLine(activeRef.current, true)
       } else {
         void audio.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
@@ -195,7 +190,7 @@ export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
     if (!line) return
     const node = lineRefs.current[line.id]
     node?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [activeIndex, open, playing, scrollTick])
+  }, [activeIndex, open, playing, scrollTick, lines])
 
   if (!open) return null
 
@@ -241,6 +236,7 @@ export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
                 </div>
               ) : null}
             </div>
+            <button type="button" disabled={!lines[activeIndex]} className="rounded-lg bg-sky-400/15 px-3 py-2 text-xs text-sky-200" onClick={()=>onEdit(lines[activeIndex].id)}>Editar frase</button>
             <button
               type="button"
               onClick={onClose}
@@ -405,6 +401,7 @@ export function ReaderModal({ open, projectId, onClose }: ReaderModalProps) {
             setActiveIndex(indexAtTime(value, linesRef.current))
           }}
           onLoadedMetadata={(event) => {
+            if (usingMix && totalDuration > 0) event.currentTarget.currentTime=lines[activeIndex]?.start??0
             if (usingMix && totalDuration <= 0) {
               setTime(0)
               event.currentTarget.currentTime = 0

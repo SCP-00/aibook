@@ -44,12 +44,14 @@ def resample(data: np.ndarray, rate: int, target: int = SR) -> np.ndarray:
 
 def write_wav(path: Path, data: np.ndarray, rate: int = SR) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    pcm = (np.clip(data, -1.0, 1.0) * 32767.0).astype("<i2")
     with wave.open(str(path), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(rate)
-        wf.writeframes(pcm.tobytes())
+        wf.setnframes(len(data))
+        for start in range(0, len(data), 524288):
+            pcm = (np.clip(data[start:start+524288], -1.0, 1.0) * 32767.0).astype("<i2")
+            wf.writeframesraw(pcm.tobytes())
 
 
 def peaks_of(data: np.ndarray, buckets: int = 420) -> list[float]:

@@ -1,0 +1,5 @@
+**
+!studio/*.py
+!studio/requirements.txt
+!studio/importers/*.py
+!studio/seed/**

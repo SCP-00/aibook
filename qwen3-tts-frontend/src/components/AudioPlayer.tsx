@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback, memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useTheme } from '@/contexts/ThemeContext'
+import { useTheme } from '@/contexts/useTheme'
 import WaveformPlayer from '@arraypress/waveform-player'
 import '@arraypress/waveform-player/dist/waveform-player.css'
 import { Button } from '@/components/ui/button'
@@ -68,7 +68,7 @@ const AudioPlayer = memo(({ audioUrl, jobId }: AudioPlayerProps) => {
     return () => {
       if (blobUrl) URL.revokeObjectURL(blobUrl)
     }
-  }, [])
+  }, [blobUrl])
 
   useEffect(() => {
     if (!containerRef.current || !blobUrl) return

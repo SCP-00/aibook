@@ -152,7 +152,7 @@ export function Timeline({
       drag.sourceDuration - drag.origTrimEnd - 0.1,
       snap(drag.origTrimStart + delta),
     ))
-    let start = Math.max(0, drag.origStart + (trimStart - drag.origTrimStart))
+    const start = Math.max(0, drag.origStart + (trimStart - drag.origTrimStart))
     if (start === 0 && drag.origStart + (trimStart - drag.origTrimStart) < 0) {
       trimStart = Math.max(0, drag.origTrimStart - drag.origStart)
     }

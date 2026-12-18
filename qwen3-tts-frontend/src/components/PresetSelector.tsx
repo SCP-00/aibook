@@ -4,7 +4,6 @@ import { Shuffle } from 'lucide-react'
 
 interface Preset {
   label: string
-  [key: string]: any
 }
 
 interface PresetSelectorProps<T extends Preset> {

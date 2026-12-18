@@ -11,7 +11,11 @@ export interface Job {
   error_message?: string
   audio_url?: string
   download_url?: string
-  parameters: Record<string, any>
+  parameters: Record<string, unknown> & {
+    use_cache?: boolean; x_vector_only_mode?: boolean
+    speaker?: string; text?: string; language?: string; instruct?: string; ref_text?: string
+    temperature?: number; max_new_tokens?: number; top_k?: number; top_p?: number; repetition_penalty?: number
+  }
 }
 
 export interface JobCreateResponse {

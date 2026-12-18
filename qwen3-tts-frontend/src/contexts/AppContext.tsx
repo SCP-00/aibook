@@ -1,14 +1,7 @@
-import { createContext, useContext, useState, useEffect, useMemo, useCallback, type ReactNode } from 'react'
+import { AppContext } from './useApp'
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react'
 import { ttsApi } from '@/lib/api'
 import type { Language, Speaker } from '@/types/tts'
-
-interface AppContextType {
-  currentTab: string
-  setCurrentTab: (tab: string) => void
-  languages: Language[]
-  speakers: Speaker[]
-  isLoadingConfig: boolean
-}
 
 interface CacheEntry<T> {
   data: T
@@ -29,8 +22,6 @@ const isCacheValid = <T,>(entry: CacheEntry<T> | null): boolean => {
   if (!entry) return false
   return Date.now() - entry.timestamp < CACHE_DURATION
 }
-
-const AppContext = createContext<AppContextType | undefined>(undefined)
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [currentTab, setCurrentTabState] = useState('custom-voice')
@@ -90,12 +81,4 @@ export function AppProvider({ children }: { children: ReactNode }) {
       {children}
     </AppContext.Provider>
   )
-}
-
-export function useApp() {
-  const context = useContext(AppContext)
-  if (!context) {
-    throw new Error('useApp must be used within AppProvider')
-  }
-  return context
 }

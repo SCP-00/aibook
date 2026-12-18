@@ -28,6 +28,15 @@ client = StudioClient()
 PROTOCOL_VERSION = "2024-11-05"
 
 TOOLS = [
+    {"name": "export_issues", "description": "Comprueba el audio antes de exportar.",
+     "inputSchema": {"type": "object", "properties": {"project_id": {"type": "string"}}, "required": ["project_id"]}},
+    {"name": "suggest_direction", "description": "Sugiere interpretación sin modificar la línea.",
+     "inputSchema": {"type": "object", "properties": {"project_id": {"type": "string"}, "clip_id": {"type": "string"}},
+                     "required": ["project_id", "clip_id"]}},
+    {"name": "generation_queue", "description": "Consulta y controla la cola. start requiere clip_ids.",
+     "inputSchema": {"type": "object", "properties": {"project_id": {"type": "string"},
+                     "action": {"enum": ["status", "start", "pause", "resume", "retry", "clear"]},
+                     "clip_ids": {"type": "array", "items": {"type": "string"}}}, "required": ["project_id", "action"]}},
     {
         "name": "list_voices",
         "description": "Lista las voces ZONOS3 disponibles con idioma, género y estilo.",
@@ -471,6 +480,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "project_id": {"type": "string"},
+                "draft": {"type": "boolean", "default": False},
                 "output_path": {"type": "string"},
                 "loudness": {
                     "type": "string",
@@ -606,6 +616,12 @@ def call_tool(name: str, args: dict) -> dict:
         return tool_result(voices)
     if name == "list_projects":
         return tool_result(client.projects())
+    if name == "export_issues":
+        return tool_result(client.issues(args["project_id"]))
+    if name == "generation_queue":
+        return tool_result(client.queue(args["project_id"], args["action"], args.get("clip_ids")))
+    if name == "suggest_direction":
+        return tool_result(client.direction(args["project_id"], args["clip_id"]))
     if name == "get_project":
         return tool_result(client.project(args["project_id"]))
     if name == "get_timeline":
@@ -785,7 +801,7 @@ def call_tool(name: str, args: dict) -> dict:
             args.get("transcripts"),
         ))
     if name == "render_project":
-        result = client.render(args["project_id"], args.get("loudness", "none"))
+        result = client.render(args["project_id"], args.get("loudness", "none"), args.get("draft", False))
         if args.get("output_path"):
             target = client.download(result["url"], args["output_path"])
             result["saved_to"] = str(target)
@@ -829,7 +845,7 @@ def handle(message: dict) -> dict | None:
             "result": {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "aibook-studio", "version": "1.0.0"},
+                "serverInfo": {"name": "aibook-studio", "version": "0.2.0"},
             },
         }
     if method == "ping":

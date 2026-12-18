@@ -10,6 +10,8 @@
 
 </div>
 
+**AIbook Studio 0.2.0** · [Tutorial en español](docs/tutorial-studio-0.2.md) · [Ejemplos](examples/studio-0.2/) · [Pruebas de voz](docs/pruebas-studio-0.2.md) · [Cambios](CHANGELOG.md)
+
 Turn books into audiobooks: upload an EPUB, let the LLM extract characters and assign voices, and generate hours of multi-voice audio with ZONOS3-Mini (default, lighter CPU-friendly backend) or Qwen3-TTS. Voice cloning, preset voices, voice design, async job queue, JWT auth and voice cache are built in.
 
 ## 🛠 Production fixes for consumer GPUs
@@ -24,7 +26,7 @@ Built on [bdim404/Qwen3-TTS-WebUI](https://github.com/bdim404/Qwen3-TTS-WebUI) (
 
 ![AIbook Studio — línea de tiempo con pistas, formas de onda y panel inspector](docs/screenshots/studio.png)
 
-Interfaz tipo editor de vídeo para crear audio con texto: pistas, línea de tiempo, formas de onda, recortes, fundidos, capas de fondo, voces, actitud e idioma. Incluye CLI y servidor MCP para uso agéntico.
+El guion es la vista principal. Permite editar frases, escuchar tomas, revisar voces y gestionar una cola de síntesis con pausa y reanudación. La captura muestra el editor anterior, disponible en **Mezcla**. Consulta la [guía de Studio](studio/README.md) para importar, generar y exportar.
 
 ```bash
 git clone https://github.com/SCP-00/aibook.git

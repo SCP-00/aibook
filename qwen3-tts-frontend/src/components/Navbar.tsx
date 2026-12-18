@@ -9,8 +9,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { useAuth } from '@/contexts/AuthContext'
-import { useUserPreferences } from '@/contexts/UserPreferencesContext'
+import { useAuth } from '@/contexts/useAuth'
+import { useUserPreferences } from '@/contexts/useUserPreferences'
 
 interface NavbarProps {
   onToggleSidebar?: () => void

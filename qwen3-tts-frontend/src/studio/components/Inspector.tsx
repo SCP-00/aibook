@@ -97,7 +97,7 @@ function TakesPanel({ clip, takes, activeTakeId, onSave, onActivate, onDelete }:
             return (
               <div key={take.id} className={`rounded-md border px-2 py-1.5 ${active ? 'border-amber-400/40 bg-amber-400/10' : 'border-white/5 bg-black/20'}`}>
                 <div className="flex items-center gap-1.5">
-                  <span className="truncate text-[10px] font-medium text-slate-200">{take.label}</span>
+                  <span className="truncate text-[10px] font-medium text-slate-200">{take.label} · {take.attitude} {take.unverified?'(original sin verificar)':''}</span>
                   {active ? <span className="rounded bg-amber-400/20 px-1 text-[8px] uppercase text-amber-300">Activa</span> : null}
                   <span className="ml-auto shrink-0 font-mono text-[9px] text-slate-500">
                     {Number(take.duration ?? take.sourceDuration ?? 0).toFixed(1)}s

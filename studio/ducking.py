@@ -71,18 +71,22 @@ def _gain_curve(voice: np.ndarray, music_length: int, sr: int, settings: dict) -
         return np.ones(music_length, dtype=np.float32), 0.0, 0.0
 
     n = min(len(voice), music_length)
-    signal = np.asarray(voice[:n], dtype=np.float64)
+    signal = voice[:n]
     if not np.any(signal):
         return np.ones(music_length, dtype=np.float32), 0.0, 0.0
 
     hop = max(1, int(round(sr * 0.01)))
     window = max(hop, int(round(sr * 0.02)))
-    cumulative = np.concatenate(([0.0], np.cumsum(signal * signal)))
     positions = np.arange(0, n, hop)
     starts = np.clip(positions - window // 2, 0, n)
     ends = np.clip(positions + window // 2, 0, n)
     lengths = np.maximum(ends - starts, 1)
-    energy = (cumulative[ends] - cumulative[starts]) / lengths
+    energy = np.empty(len(positions), dtype=np.float64)
+    for i in range(0, len(positions), 1024):
+        sl = slice(i, i + 1024)
+        left, right = starts[i], ends[sl][-1]
+        cumulative = np.concatenate(([0.0], np.cumsum(np.square(signal[left:right], dtype=np.float64))))
+        energy[sl] = (cumulative[ends[sl]-left] - cumulative[starts[sl]-left]) / lengths[sl]
     level_db = 10.0 * np.log10(np.maximum(energy, 1e-12))
 
     active = level_db > float(settings["thresholdDb"])
@@ -106,8 +110,10 @@ def _gain_curve(voice: np.ndarray, music_length: int, sr: int, settings: dict) -
 
     gain = 10.0 ** (amount_db * envelope / 20.0)
     centers = np.minimum(positions + hop / 2.0, music_length - 1)
-    target = np.arange(music_length, dtype=np.float64)
-    curve = np.interp(target, centers, gain, left=gain[0], right=gain[-1]).astype(np.float32)
+    curve = np.empty(music_length, dtype=np.float32)
+    for i in range(0, music_length, 524288):
+        end = min(i + 524288, music_length)
+        curve[i:end] = np.interp(np.arange(i, end), centers, gain)
     min_gain_db = 20.0 * math.log10(max(float(np.min(curve)), 1e-6))
     return curve, round(float(np.mean(active)), 4), round(min_gain_db, 2)
 

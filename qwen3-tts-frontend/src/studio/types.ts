@@ -3,6 +3,8 @@ export type ClipType = 'dialogue' | 'narration' | 'thought' | 'ambience' | 'musi
 export type ClipStatus = 'idle' | 'generating' | 'ready' | 'stale' | 'error'
 
 export interface StudioCharacter {
+  referenceAudio?: string
+  referenceText?: string
   id: string
   name: string
   voice: string
@@ -23,6 +25,8 @@ export interface StudioTrack {
 }
 
 export interface StudioClip {
+  approved?: boolean
+  pauseAfter?: number
   id: string
   trackId: string
   type: ClipType
@@ -225,6 +229,7 @@ export interface StudioReaderResponse {
 }
 
 export interface StudioProject {
+  revision?: string
   id: string
   title: string
   description: string
@@ -415,6 +420,9 @@ export interface RerenderResult {
 }
 
 export interface ClipTake {
+  unverified?: boolean
+  sha256?: string
+  levelReport?: { inputLUFS: number; outputLUFS: number; gainDb: number; peakDb: number }
   id: string
   clipId: string
   audio: string
@@ -489,6 +497,8 @@ export interface StudioHistory {
 }
 
 export const ATTITUDES = [
+  { id: 'preocupacion', label: 'Preocupación' },
+  { id: 'curiosidad', label: 'Curiosidad' },
   { id: 'neutral', label: 'Neutral' },
   { id: 'narracion', label: 'Narración' },
   { id: 'alegre', label: 'Alegre' },

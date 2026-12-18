@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth } from '@/contexts/useAuth'
 import LoadingScreen from '@/components/LoadingScreen'
 
 export function SuperAdminRoute({ children }: { children: React.ReactNode }) {

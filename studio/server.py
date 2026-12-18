@@ -14,6 +14,12 @@ or:
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
+
+if __package__:
+    from .worklist import WorkList
+else:
+    from worklist import WorkList
 import asyncio
 import base64
 import io
@@ -24,6 +30,7 @@ import re
 import shutil
 import subprocess
 import time
+import tempfile
 import uuid
 import wave
 from datetime import datetime, timezone
@@ -94,6 +101,8 @@ ZONOS_URL = os.getenv("ZONOS_URL", "http://127.0.0.1:9931").rstrip("/")
 MAX_TEXT = 4000
 
 ATTITUDES = [
+    {"id": "preocupacion", "label": "Preocupación", "speed": 0.92, "volume": 1.0},
+    {"id": "curiosidad", "label": "Curiosidad", "speed": 1.06, "volume": 1.0},
     {"id": "neutral", "label": "Neutral", "speed": 1.0, "volume": 1.0},
     {"id": "narracion", "label": "Narración", "speed": 1.0, "volume": 1.0},
     {"id": "alegre", "label": "Alegre", "speed": 1.05, "volume": 1.0},
@@ -184,13 +193,22 @@ def project_path(project_id: str) -> Path:
     return PROJECT_DIR / f"{safe_project_id(project_id)}.json"
 
 
+_versions: ContextVar[dict | None] = ContextVar("versions", default=None)
+
+
 def write_project(project: dict) -> dict:
     path = project_path(project["id"])
-    path.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    project["revision"] = uuid.uuid4().hex
+    project_history_module.atomic_json(path, project)
+    versions = _versions.get()
+    if versions is not None:
+        versions[project["id"]] = project["revision"]
     return project
 
 
-def save_project(project: dict) -> dict:
+def save_project(project: dict, *, rendered: bool = False) -> dict:
+    if not rendered:
+        project.pop("lastRender", None)
     project["updatedAt"] = now_iso()
     write_project(project)
     project_history.record(project)
@@ -203,6 +221,14 @@ def load_project(project_id: str) -> dict:
         raise HTTPException(404, "Proyecto no encontrado")
     project = json.loads(path.read_text(encoding="utf-8"))
     project_history.ensure(project)
+    legacy = [c for c in project.get("clips", []) if c.get("audio") and not c.get("activeTakeId")]
+    if legacy:
+        entries = take_store.load(project_id)["clips"]
+        for clip in legacy:
+            entry = entries.get(clip["id"], {})
+            active = next((t for t in entry.get("takes", []) if t["id"] == entry.get("activeId")), None)
+            if active and active.get("legacyAudio") == clip["audio"]:
+                clip.update(audio=active["audio"], activeTakeId=active["id"])
     return project
 
 
@@ -320,8 +346,9 @@ def resolve_reference(project: dict, clip: dict) -> Optional[tuple[Path, str]]:
         if not filename:
             continue
         path = REF_DIR / Path(str(filename)).name
-        if path.exists():
+        if path.is_file():
             return path, str(text or "").strip()
+        raise HTTPException(409, "Falta el WAV vinculado. Vuelve a cargarlo o elige Volver al banco.")
     return None
 
 
@@ -447,14 +474,28 @@ def seed_demo(force: bool = False) -> None:
 
 # ── app ────────────────────────────────────────────────────────────────────
 
-app = FastAPI(title="AIbook Studio API", version="1.0.0")
+app = FastAPI(title="AIbook Studio API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=False,
+    expose_headers=["X-Studio-Revisions"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def revisions(request: Request, call_next):
+    changes = {}
+    token = _versions.set(changes)
+    try:
+        response = await call_next(request)
+        if changes:
+            response.headers["X-Studio-Revisions"] = json.dumps(changes)
+        return response
+    finally:
+        _versions.reset(token)
 
 
 @app.on_event("startup")
@@ -467,7 +508,7 @@ def find_zonos_script() -> Optional[Path]:
     candidates = [
         os.getenv("AIBOOK_ZONOS_SCRIPT"),
         str(BASE_DIR.parent / "scripts" / "start-zonos.ps1"),
-        r"C:\Users\andyh\Documents\Projects\TTS\scripts\start-zonos.ps1",
+        str(Path.home() / "Documents/Projects/TTS/scripts/start-zonos.ps1"),
     ]
     for candidate in candidates:
         if candidate and Path(candidate).exists():
@@ -491,8 +532,7 @@ async def ping() -> dict:
 
 @app.get("/api/health")
 async def health() -> dict:
-    available, error = await check_zonos_available()
-    voices = await fetch_zonos_voices()
+    (available, error), voices = await asyncio.gather(check_zonos_available(), fetch_zonos_voices())
     return {
         "ok": True,
         "zonos": {"available": available, "url": ZONOS_URL, "error": error},
@@ -587,6 +627,20 @@ async def get_project(project_id: str) -> dict:
 @app.put("/api/projects/{project_id}")
 async def update_project(project_id: str, payload: dict = Body(...)) -> dict:
     current = load_project(project_id)
+    if "revision" in payload and payload["revision"] != current.get("revision"):
+        raise HTTPException(409, "Existe otra versión del proyecto. Descarga tus cambios y vuelve a abrirlo.")
+    before = {line["id"]: line for line in current["clips"]}
+    for line in payload.get("clips", []):
+        previous = before.get(line["id"])
+        if not previous:
+            continue
+        if previous.get("locked") and line.get("locked") and any(
+            previous.get(k) != line.get(k) for k in (*rerender_module.SIGNATURE_FIELDS, "audio", "characterId")
+        ):
+            raise HTTPException(409, "Desbloquea la línea antes de modificar su audio")
+        if line.get("audio") and (previous.get("characterId") != line.get("characterId")
+                or rerender_module.clip_signature(previous) != rerender_module.clip_signature(line)):
+            line.update(approved=False, status="stale")
     for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters", "ducking", "compliance", "pronunciation"):
         if key in payload:
             if key == "ducking":
@@ -784,6 +838,7 @@ async def delete_project(project_id: str) -> None:
     path = project_path(project_id)
     if not path.exists():
         raise HTTPException(404, "Proyecto no encontrado")
+    queue.control(project_id, "clear")
     path.unlink()
     project_history.drop(project_id)
     for filename in take_store.drop(project_id):
@@ -872,14 +927,16 @@ async def upload_character_reference(
         raise HTTPException(400, "La referencia debe durar al menos 1 segundo")
     filename = f"ref_{project_id}_{character_id}_{uuid.uuid4().hex[:6]}.wav"
     write_wav(REF_DIR / filename, data)
-    old = character.get("referenceAudio")
+    project = load_project(project_id)
+    character = find_character(project, character_id)
+    if not character:
+        raise HTTPException(404, "Personaje no encontrado")
+    for line in project["clips"]:
+        if line.get("characterId") == character_id and line.get("audio") and not line.get("locked"):
+            line.update(status="stale", approved=False)
     character["referenceAudio"] = filename
     character["referenceText"] = str(text or "").strip()
     save_project(project)
-    if old and old != filename:
-        old_path = REF_DIR / Path(str(old)).name
-        if old_path.exists():
-            old_path.unlink(missing_ok=True)
     return character
 
 
@@ -977,6 +1034,8 @@ async def update_clip(project_id: str, clip_id: str, payload: dict = Body(...)) 
     if clip["trimStart"] + clip["trimEnd"] > source - 0.05:
         clip["trimEnd"] = max(0.0, source - clip["trimStart"] - 0.05)
     clip["duration"] = round(max(0.05, source - clip["trimStart"] - clip["trimEnd"]), 3)
+    if invalidate:
+        clip["approved"] = False
     if invalidate and clip.get("status") == "ready":
         clip["status"] = "stale"
     save_project(project)
@@ -991,11 +1050,8 @@ async def delete_clip(project_id: str, clip_id: str) -> None:
         raise HTTPException(409, "El clip está bloqueado; desbloquéalo para eliminarlo")
     project["clips"] = [c for c in project["clips"] if c.get("id") != clip_id]
     save_project(project)
-    if clip.get("audio") and not audio_in_use(clip["audio"]):
-        (AUDIO_DIR / clip["audio"]).unlink(missing_ok=True)
-    for filename in take_store.delete_clip(project_id, clip_id):
-        if not audio_in_use(filename):
-            (AUDIO_DIR / filename).unlink(missing_ok=True)
+    # A revision can restore this ID, its WAV and all associated takes.
+    # Keep those resources available for undo and cross-project copies.
     return None
 
 
@@ -1003,7 +1059,11 @@ async def delete_clip(project_id: str, clip_id: str) -> None:
 async def list_takes(project_id: str, clip_id: str) -> dict:
     project = load_project(project_id)
     find_clip(project, clip_id)
-    return take_store.list(project_id, clip_id)
+    data = take_store.list(project_id, clip_id)
+    active = next((t for t in data["takes"] if t["audio"] == find_clip(project, clip_id).get("audio")), None)
+    if active:
+        data["activeTakeId"] = active["id"]
+    return data
 
 
 @app.post("/api/projects/{project_id}/clips/{clip_id}/takes", status_code=201)
@@ -1026,14 +1086,22 @@ async def activate_take(project_id: str, clip_id: str, take_id: str) -> dict:
     clip = find_clip(project, clip_id)
     if clip.get("locked"):
         raise HTTPException(409, "El clip está bloqueado; desbloquéalo para cambiar la toma")
+    candidate = next((t for t in take_store.list(project_id, clip_id)["takes"] if t["id"] == take_id), None)
+    if candidate and not (AUDIO_DIR / candidate["audio"]).is_file():
+        raise HTTPException(409, "Falta el WAV de esta toma")
     take = take_store.set_active(project_id, clip_id, take_id)
     if not take:
         raise HTTPException(404, "Toma no encontrada")
     clip.update(takes_module.clip_fields_from_take(take))
+    clip["activeTakeId"] = take_id
     clip["status"] = "ready"
     clip["error"] = None
+    clip["approved"] = False
     clip["generatedAt"] = take.get("createdAt") or clip.get("generatedAt")
-    clip["audioSignature"] = rerender_module.clip_signature(clip)
+    clip["spokenText"] = take.get("spokenText") or take.get("text", "")
+    clip["audioSignature"] = take.get("audioSignature") or rerender_module.clip_signature(clip)
+    if take.get("status") == "stale" or rerender_module.is_changed(clip, project):
+        clip["status"] = "stale"
     save_project(project)
     return {"clip": clip, **take_store.list(project_id, clip_id)}
 
@@ -1042,7 +1110,7 @@ async def activate_take(project_id: str, clip_id: str, take_id: str) -> dict:
 async def delete_take(project_id: str, clip_id: str, take_id: str) -> None:
     project = load_project(project_id)
     find_clip(project, clip_id)
-    if take_store.active_id(project_id, clip_id) == take_id:
+    if (await list_takes(project_id, clip_id))["activeTakeId"] == take_id:
         raise HTTPException(409, "No se puede eliminar la toma activa")
     take = take_store.remove(project_id, clip_id, take_id)
     if not take:
@@ -1051,6 +1119,19 @@ async def delete_take(project_id: str, clip_id: str, take_id: str) -> None:
     if filename and not audio_in_use(filename):
         (AUDIO_DIR / filename).unlink(missing_ok=True)
     return None
+
+
+def level_voice(data: np.ndarray) -> tuple[np.ndarray, dict]:
+    """One gain per utterance. Keep dynamics, user faders and pauses intact."""
+    before = loudness_module.integrated_loudness(data, SR)
+    peak = float(np.max(np.abs(data))) if len(data) else 0
+    if not math.isfinite(peak) or peak < 1e-5 or before <= -65:
+        raise ValueError("El motor devolvió silencio o audio inválido")
+    gain = min(8.0, max(-8.0, -20.0 - before), -3.0 - 20 * math.log10(peak))
+    out = data * np.float32(10 ** (gain / 20))
+    return out, {"inputLUFS": before, "gainDb": round(gain, 2),
+                 "outputLUFS": loudness_module.integrated_loudness(out, SR),
+                 "peakDb": loudness_module.peak_db(out)}
 
 
 @app.post("/api/projects/{project_id}/clips/{clip_id}/generate")
@@ -1067,6 +1148,10 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
     voice = resolve_voice(project, clip)
     language = resolve_language(project, clip)
     speed = resolve_speed(project, clip)
+    # These two directions are tempo presets. Respect explicit user overrides.
+    mood = clip.get("attitude")
+    if mood in ("preocupacion", "curiosidad") and speed == 1.0:
+        speed = next(a["speed"] for a in ATTITUDES if a["id"] == mood)
     spoken = pronunciation_module.apply_text(text, pronunciation_module.get_dictionary(project), language)
     payload = {
         "input": spoken,
@@ -1083,11 +1168,11 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
         payload.pop("voice", None)
     else:
         payload["voice"] = voice
-    clip["status"] = "generating"
-    clip["error"] = None
-    save_project(project)
+    revision = project.get("revision")
     if clip.get("audio") and (AUDIO_DIR / clip["audio"]).exists():
-        take_store.snapshot(project_id, clip_id, clip, AUDIO_DIR, source="before-regenerate")
+        existing = take_store.list(project_id, clip_id)["takes"]
+        if not any(t.get("audio") == clip["audio"] for t in existing):
+            take_store.snapshot(project_id, clip_id, clip, AUDIO_DIR, source="before-regenerate")
     try:
         async with _tts_lock:
             async with httpx.AsyncClient(timeout=240) as client:
@@ -1096,9 +1181,12 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
                 raw = response.content
         if len(raw) < 200:
             raise RuntimeError("ZONOS3 devolvió audio vacío")
+        if load_project(project_id).get("revision") != revision:
+            raise HTTPException(409, "Se modificó el proyecto durante la síntesis. Vuelve a generar la línea.")
         data, rate = read_wav_bytes(raw)
         data = resample(data, rate)
-        filename = f"{project_id}_{clip_id}.wav"
+        data, level = level_voice(data)
+        filename = f"{project_id}_{clip_id}_{uuid.uuid4().hex[:8]}.wav"
         write_wav(AUDIO_DIR / filename, data)
         clip.update({
             "audio": filename,
@@ -1113,16 +1201,110 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
             "error": None,
             "spokenText": spoken,
             "generatedAt": now_iso(),
-            "audioSignature": rerender_module.clip_signature(clip),
+            "levelReport": level,
+            "referenceId": ref_path.name if reference else voice,
         })
-        take_store.snapshot(
+        clip["audioSignature"] = rerender_module.clip_signature(clip)
+        take = take_store.snapshot(
             project_id, clip_id, clip, AUDIO_DIR, source="generated", make_active=True,
         )
+        if not take:
+            raise ValueError("No se pudo guardar la toma")
+        clip["audio"] = take["audio"]
+        clip["activeTakeId"] = take["id"]
+        (AUDIO_DIR / filename).unlink(missing_ok=True)
+    except HTTPException:
+        raise
     except Exception as exc:
+        if load_project(project_id).get("revision") != revision:
+            raise HTTPException(409, "El proyecto cambió mientras se generaba el audio") from exc
         clip["status"] = "error"
         clip["error"] = str(exc)
+    clip["approved"] = False
     save_project(project)
     return clip
+
+
+queue = WorkList(DATA_DIR, safe_project_id, project_history_module.atomic_json, load_project, generate_clip)
+
+
+@app.get("/api/projects/{project_id}/queue")
+async def get_queue(project_id: str):
+    return queue.get(project_id)
+
+
+@app.post("/api/projects/{project_id}/queue")
+async def control_queue(project_id: str, payload: dict = Body(...)):
+    return queue.control(project_id, payload.get("action"), payload.get("clipIds"))
+
+
+@app.post("/api/projects/{project_id}/audition")
+async def audition(project_id: str, payload: dict = Body(...)):
+    project = load_project(project_id)
+    character = find_character(project, str(payload.get("characterId")))
+    text = str(payload.get("text") or "").strip()
+    if not character or not text or len(text) > 300:
+        raise HTTPException(400, "Selecciona un personaje y una frase de hasta 300 caracteres")
+    data = {"input": text, "lang": character["language"], "speed": character.get("speed", 1), "seed": 42}
+    ref = resolve_reference(project, {"characterId": character["id"]})
+    if ref:
+        data.update(speaker_ref_b64=base64.b64encode(ref[0].read_bytes()).decode("ascii"), speaker_ref_text=ref[1])
+    else:
+        data["voice"] = character["voice"]
+    try:
+        async with _tts_lock:
+            async with httpx.AsyncClient(timeout=120) as client:
+                response = await client.post(f"{ZONOS_URL}/tts", json=data)
+                response.raise_for_status()
+                return {"audio": "data:audio/wav;base64," + base64.b64encode(response.content).decode("ascii")}
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, "No se pudo probar la voz. Comprueba ZONOS3.") from exc
+
+
+@app.post("/api/projects/{project_id}/direction")
+async def direction(project_id: str, payload: dict = Body(...)):
+    project = load_project(project_id)
+    clip = find_clip(project, str(payload.get("clipId")))
+    lines = sorted(project["clips"], key=lambda c: c["start"])
+    index = lines.index(clip)
+    text = str(clip.get("text", ""))
+    model = os.getenv("AIBOOK_OLLAMA_MODEL")
+    if model:
+        character = find_character(project, clip.get("characterId")) or {}
+        choices = [item["id"] for item in ATTITUDES]
+        context = {
+            "personaje": character.get("name"), "guía": str(character.get("notes") or "")[:350],
+            "anterior": str(lines[index-1].get("text") or "")[-300:] if index else "",
+            "frase": text[:750],
+            "siguiente": str(lines[index+1].get("text") or "")[:300] if index+1 < len(lines) else "",
+        }
+        schema = {"type": "object", "required": ["attitude", "pause"],
+                  "properties": {"attitude": {"type": "string", "enum": choices},
+                                 "pause": {"type": "number", "minimum": 0, "maximum": 2}}}
+        try:
+            async with httpx.AsyncClient(timeout=20, trust_env=False) as client:
+                response = await client.post("http://127.0.0.1:11434/api/generate", json={
+                    "model": model, "stream": False, "format": schema, "think": False,
+                    "options": {"num_gpu": 0, "num_predict": 70, "temperature": 0.1},
+                    "prompt": "Dirige solo la frase central del guion siguiendo la guía del personaje. "
+                    "Elige attitude entre " + ", ".join(choices) + " y pause en segundos de 0 a 2. "
+                    "Responde en JSON. Guion: " + json.dumps(context, ensure_ascii=False) + " /no_think",
+                })
+                response.raise_for_status()
+                suggestion = json.loads(response.json()["response"])
+                mood = next(a for a in ATTITUDES if a["id"] == suggestion["attitude"])
+                return {**mood, "pause": max(0, min(2, float(suggestion["pause"]))), "source": model}
+        except (httpx.HTTPError, KeyError, ValueError, TypeError, StopIteration):
+            pass
+    mood = "pensamiento" if clip.get("type") == "thought" else "neutral"
+    for pattern, name in [(r"susurr|en voz baja", "susurro"), (r"miedo|tembl|terror", "miedo"),
+                          (r"llor|triste|pena", "triste"), (r"feliz|sonri|alegr", "alegre"),
+                          (r"…|\.\.\.", "suspenso"), ("[!¡]", "emocionado"), ("[?¿]", "serio")]:
+        if re.search(pattern, text, re.I):
+            mood = name
+            break
+    return {**next(a for a in ATTITUDES if a["id"] == mood),
+            "pause": 0.8 if mood == "suspenso" else 0.35, "source": "Reglas locales"}
 
 
 @app.post("/api/projects/{project_id}/generate")
@@ -1132,13 +1314,18 @@ async def generate_all(project_id: str, payload: dict = Body(default={})) -> dic
     missing_only = bool(payload.get("missingOnly", True))
     targets = [
         clip for clip in project["clips"]
-        if clip.get("text") and (not clip_ids or clip.get("id") in clip_ids)
+        if str(clip.get("text") or "").strip() and (clip_ids is None or clip.get("id") in clip_ids)
+        and not clip.get("locked")
         and (not missing_only or clip.get("status") != "ready")
     ]
     generated = 0
     errors = []
     for clip in targets:
-        result = await generate_clip(project_id, clip["id"])
+        try:
+            result = await generate_clip(project_id, clip["id"])
+        except HTTPException as exc:
+            errors.append({"clipId": clip["id"], "error": str(exc.detail)})
+            continue
         if result.get("status") == "ready":
             generated += 1
         else:
@@ -1154,9 +1341,9 @@ async def upload_audio(
     start: float = Query(0.0),
     name: str = Query("audio.wav"),
 ) -> dict:
+    raw = await request.body()
     project = load_project(project_id)
     track = find_track(project, trackId)
-    raw = await request.body()
     if len(raw) < 100:
         raise HTTPException(400, "Audio vacío")
     try:
@@ -1198,6 +1385,11 @@ async def upload_audio(
     return clip
 
 
+@app.get("/api/projects/{project_id}/issues")
+async def export_issues(project_id: str):
+    return render_module.issues(load_project(project_id), AUDIO_DIR)
+
+
 @app.post("/api/projects/{project_id}/render")
 async def render_project(project_id: str, payload: dict = Body(default={})) -> dict:
     project = load_project(project_id)
@@ -1206,12 +1398,21 @@ async def render_project(project_id: str, payload: dict = Body(default={})) -> d
         raise HTTPException(400, f"Preset de sonoridad desconocido: {preset}")
     apply_ducking_override(project, payload)
     try:
-        mix, report = render_module.render_mix(project, AUDIO_DIR, preset)
+        draft = payload.get("draft") is True
+        mix, report = await asyncio.to_thread(render_module.render_mix, project, AUDIO_DIR, preset, draft=draft)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     duration = round(len(mix) / SR, 2)
-    filename = f"{project_id}_mix.wav"
-    write_wav(EXPORT_DIR / filename, mix)
+    filename = f"{project_id}_borrador.wav" if draft else f"{project_id}_mix.wav"
+    path = EXPORT_DIR / filename
+    temp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+    try:
+        await asyncio.to_thread(write_wav, temp, mix)
+        if not draft and load_project(project_id).get("revision") != project.get("revision"):
+            raise HTTPException(409, "El proyecto cambió. Vuelve a exportarlo.")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
     result = {
         "url": f"/api/audio/{filename}",
         "filename": filename,
@@ -1219,6 +1420,8 @@ async def render_project(project_id: str, payload: dict = Body(default={})) -> d
         "size": (EXPORT_DIR / filename).stat().st_size,
     }
     result.update(report)
+    if draft or load_project(project_id).get("revision") != project.get("revision"):
+        return result
     project["lastRender"] = {
         "filename": filename,
         "url": result["url"],
@@ -1227,7 +1430,7 @@ async def render_project(project_id: str, payload: dict = Body(default={})) -> d
         "lufs": result.get("lufs"),
         "generatedAt": now_iso(),
     }
-    save_project(project)
+    save_project(project, rendered=True)
     return result
 
 
@@ -1296,6 +1499,11 @@ async def split_clip(project_id: str, clip_id: str, payload: dict = Body(...)) -
         right["trimEnd"] = 0.0
         right["sourceDuration"] = round(duration - offset, 3)
 
+    for part in (left, right):
+        part["approved"] = False
+        if original.get("audio") and not rerender_module.is_changed(original, project):
+            part["spokenText"] = rerender_module.spoken_text(project, part)
+            part["audioSignature"] = rerender_module.clip_signature(part)
     project["clips"].append(right)
     save_project(project)
     return {"left": left, "right": right}
@@ -1437,7 +1645,13 @@ async def project_package(project_id: str, payload: dict = Body(default={})) -> 
         project["chapters"] = chapters_payload
     apply_ducking_override(project, payload)
     try:
-        manifest = chapters_module.export_package(project, AUDIO_DIR, EXPORT_DIR, preset)
+        with tempfile.TemporaryDirectory(dir=EXPORT_DIR) as folder:
+            manifest = await asyncio.to_thread(chapters_module.export_package, project, AUDIO_DIR, Path(folder), preset)
+            if load_project(project_id).get("revision") != project.get("revision"):
+                raise HTTPException(409, "El proyecto cambió. Vuelve a exportarlo.")
+            for item in manifest["files"]:
+                name = Path(item["name"]).name
+                (Path(folder) / name).replace(EXPORT_DIR / name)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     for item in manifest.get("files", []):
@@ -1482,7 +1696,10 @@ async def rerender_project_endpoint(project_id: str, payload: dict = Body(defaul
         if not clip or clip.get("locked"):
             results.append({"clipId": clip_id, "status": "skipped"})
             continue
-        result = await generate_clip(project_id, clip_id)
+        try:
+            result = await generate_clip(project_id, clip_id)
+        except HTTPException as exc:
+            result = {"status": "error", "error": str(exc.detail)}
         if result.get("status") == "ready":
             generated += 1
             results.append({"clipId": clip_id, "status": "ready"})
@@ -1689,7 +1906,7 @@ async def import_script(payload: dict = Body(...)) -> dict:
             "text": text,
             "voice": (character or {}).get("voice"),
             "language": (character or {}).get("language") or project["language"],
-            "attitude": {"narracion": "narracion", "pensamiento": "pensamiento"}.get(kind, "neutral"),
+            "attitude": line.get("actitud") or {"narracion": "narracion", "pensamiento": "pensamiento"}.get(kind, "neutral"),
             "speed": float((character or {}).get("speed") or 1.0) * (0.9 if kind == "pensamiento" else 1.0),
             "seed": 42,
             "start": round(cursor, 2),

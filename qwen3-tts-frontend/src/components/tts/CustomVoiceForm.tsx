@@ -15,8 +15,8 @@ import { IconLabel } from '@/components/IconLabel'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ttsApi, jobApi, voiceDesignApi } from '@/lib/api'
 import { useJobPolling } from '@/hooks/useJobPolling'
-import { useHistoryContext } from '@/contexts/HistoryContext'
-import { useUserPreferences } from '@/contexts/UserPreferencesContext'
+import { useHistoryContext } from '@/contexts/useHistoryContext'
+import { useUserPreferences } from '@/contexts/useUserPreferences'
 import { LoadingState } from '@/components/LoadingState'
 import { AudioPlayer } from '@/components/AudioPlayer'
 import { PresetSelector } from '@/components/PresetSelector'
@@ -35,7 +35,7 @@ type FormData = {
 }
 
 export interface CustomVoiceFormHandle {
-  loadParams: (params: any) => void
+  loadParams: (params: Partial<FormData>) => void
 }
 
 const CustomVoiceForm = forwardRef<CustomVoiceFormHandle>((_props, ref) => {
@@ -103,7 +103,7 @@ const CustomVoiceForm = forwardRef<CustomVoiceFormHandle>((_props, ref) => {
   })
 
   useImperativeHandle(ref, () => ({
-    loadParams: (params: any) => {
+    loadParams: (params: Partial<FormData>) => {
       setValue('text', params.text || '')
       setValue('language', params.language || 'Auto')
       setValue('speaker', params.speaker || '')
@@ -155,7 +155,7 @@ const CustomVoiceForm = forwardRef<CustomVoiceFormHandle>((_props, ref) => {
 
         setLanguages(langs)
         setUnifiedSpeakers([...designItems, ...builtinItems])
-      } catch (error) {
+      } catch {
         toast.error(t('loadDataFailed'))
       }
     }
@@ -224,8 +224,8 @@ const CustomVoiceForm = forwardRef<CustomVoiceFormHandle>((_props, ref) => {
       startPolling(result.job_id)
       try {
         await refresh()
-      } catch {}
-    } catch (error) {
+      } catch { /* Optional browser storage or cleanup unavailable. */ }
+    } catch {
       toast.error(t('taskCreateFailed'))
     } finally {
       setIsLoading(false)
@@ -235,7 +235,7 @@ const CustomVoiceForm = forwardRef<CustomVoiceFormHandle>((_props, ref) => {
   const memoizedAudioUrl = useMemo(() => {
     if (!currentJob) return ''
     return jobApi.getAudioUrl(currentJob.id, currentJob.audio_url)
-  }, [currentJob?.id, currentJob?.audio_url])
+  }, [currentJob])
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-2">

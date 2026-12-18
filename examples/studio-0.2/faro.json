@@ -1,0 +1,32 @@
+{
+  "titulo": "La última señal",
+  "idioma_principal": "es",
+  "personajes": {
+    "luz": {
+      "nombre": "Luz",
+      "voz": "Ximena_es_F_1",
+      "lang": "es",
+      "descripcion": "Habla con calma. Mantén las pausas breves cuando pregunta."
+    }
+  },
+  "lineas": [
+    {
+      "personaje": "luz",
+      "tipo": "dialogo",
+      "texto": "¿Estás seguro de eso?",
+      "actitud": "preocupacion"
+    },
+    {
+      "personaje": "luz",
+      "tipo": "dialogo",
+      "texto": "La puerta del faro seguía abierta.",
+      "actitud": "neutral"
+    },
+    {
+      "personaje": "luz",
+      "tipo": "dialogo",
+      "texto": "Espera un momento, creo que escuché algo.",
+      "actitud": "curiosidad"
+    }
+  ]
+}

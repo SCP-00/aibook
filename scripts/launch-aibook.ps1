@@ -91,6 +91,20 @@ if ($Stop) {
 Write-Host 'AIbook Studio'
 Write-Host "  Carpeta: $Root"
 
+# Optional local director. Offline rules remain available.
+$directionFile = Join-Path $env:LOCALAPPDATA 'AIbook\direction.json'
+if (-not $env:AIBOOK_OLLAMA_MODEL -and (Test-Path -LiteralPath $directionFile)) {
+    try {
+        $direction = Get-Content -Raw -LiteralPath $directionFile | ConvertFrom-Json
+        if ($direction.ollama -and -not (Test-Port 11434)) {
+            $env:OLLAMA_HOST = '127.0.0.1:11434'
+            $env:OLLAMA_NO_CLOUD = '1'
+            Start-Process -FilePath $direction.ollama -ArgumentList 'serve' -WindowStyle Hidden
+        }
+        $env:AIBOOK_OLLAMA_MODEL = $direction.model
+    } catch { Write-Warning 'Se usaran reglas locales de direccion.' }
+}
+
 # 1) ZONOS3-Mini (opcional, se abre en su propia ventana)
 if (-not $NoZonos) {
     if (Test-Port $ZonosPort) {
@@ -100,7 +114,7 @@ if (-not $NoZonos) {
         foreach ($candidate in @(
             $env:AIBOOK_ZONOS_SCRIPT,
             (Join-Path $PSScriptRoot 'start-zonos.ps1'),
-            'C:\Users\andyh\Documents\Projects\TTS\scripts\start-zonos.ps1'
+            (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Projects\TTS\scripts\start-zonos.ps1')
         )) {
             if ($candidate -and (Test-Path $candidate)) { $zonosScript = $candidate; break }
         }

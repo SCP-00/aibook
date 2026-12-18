@@ -64,7 +64,7 @@ export function TopBar({
   onStartZonos,
 }: TopBarProps) {
   return (
-    <header className="studio-glass studio-glass-bar z-20 flex h-14 shrink-0 items-center gap-3 px-3">
+    <header className="studio-glass studio-glass-bar z-20 flex flex-wrap shrink-0 items-center gap-3 p-3 max-h-[35vh] overflow-auto">
       <div className="flex shrink-0 items-center gap-2">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-violet-500 text-slate-950">
           <AudioLines className="h-4 w-4" />
@@ -137,7 +137,7 @@ export function TopBar({
         </div>
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         <span className={`flex items-center gap-1.5 whitespace-nowrap text-[10px] ${health?.zonos.available ? 'text-emerald-400' : 'text-rose-400'}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${health?.zonos.available ? 'bg-emerald-400' : 'bg-rose-400'}`} />
           ZONOS3 {health?.zonos.available ? 'conectado' : 'sin conexión'}
@@ -155,7 +155,7 @@ export function TopBar({
           </button>
         ) : null}
         <span className="hidden w-14 shrink-0 whitespace-nowrap text-right text-[10px] text-slate-500 2xl:block">
-          {saving ? 'Guardando…' : 'Guardado'}
+          {saving ? 'Guardando…' : ''}
         </span>
         <button
           type="button"

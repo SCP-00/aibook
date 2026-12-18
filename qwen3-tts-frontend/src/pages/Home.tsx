@@ -10,7 +10,7 @@ import { HistorySidebar } from '@/components/HistorySidebar'
 import { OnboardingDialog } from '@/components/OnboardingDialog'
 import FormSkeleton from '@/components/FormSkeleton'
 import LoadingScreen from '@/components/LoadingScreen'
-import { useUserPreferences } from '@/contexts/UserPreferencesContext'
+import { useUserPreferences } from '@/contexts/useUserPreferences'
 
 const CustomVoiceForm = lazy(() => import('@/components/tts/CustomVoiceForm'))
 const VoiceDesignForm = lazy(() => import('@/components/tts/VoiceDesignForm'))

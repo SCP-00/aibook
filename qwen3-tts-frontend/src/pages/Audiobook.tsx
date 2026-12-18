@@ -28,7 +28,7 @@ function LazyAudioPlayer({ audioUrl, jobId }: { audioUrl: string; jobId: number 
   return <div ref={ref}>{visible && <AudioPlayer audioUrl={audioUrl} jobId={jobId} />}</div>
 }
 
-const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Record<string, 'default'|'destructive'|'outline'|'secondary'> = {
   pending: 'secondary',
   analyzing: 'default',
   characters_ready: 'default',
@@ -61,10 +61,11 @@ function SequentialPlayer({
 
   useEffect(() => {
     const audio = audioRef.current
+    const urls = blobUrlsRef.current
     return () => {
       audio.pause()
       audio.src = ''
-      Object.values(blobUrlsRef.current).forEach(url => URL.revokeObjectURL(url))
+      Object.values(urls).forEach(url => URL.revokeObjectURL(url))
     }
   }, [])
 
@@ -147,13 +148,9 @@ function LogStream({ projectId, chapterId, active }: { projectId: number; chapte
   const [lines, setLines] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const activeRef = useRef(active)
-  activeRef.current = active
 
   useEffect(() => {
     if (!active) return
-    setLines([])
-    setDone(false)
 
     const token = localStorage.getItem('token')
     const apiBase = (import.meta.env.VITE_API_URL as string) || ''
@@ -188,7 +185,7 @@ function LogStream({ projectId, chapterId, active }: { projectId: number; chapte
                 return next
               })
             }
-          } catch {}
+          } catch { /* Ignore a malformed stream event. */ }
         }
       }
     }).catch(() => {})
@@ -240,7 +237,7 @@ function LLMConfigPanel({ onSaved }: { onSaved?: () => void }) {
       const updated = await audiobookApi.getLLMConfig()
       setExisting(updated)
       onSaved?.()
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     } finally {
       setLoading(false)
@@ -291,7 +288,7 @@ function CreateProjectPanel({ onCreated }: { onCreated: () => void }) {
       toast.success(t('createPanel.createdSuccess'))
       setTitle(''); setText(''); setEpubFile(null)
       onCreated()
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     } finally {
       setLoading(false)
@@ -349,11 +346,13 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
   const autoExpandedRef = useRef(new Set<string>())
 
   const fetchDetail = useCallback(async () => {
-    try { setDetail(await audiobookApi.getProject(project.id)) } catch {}
+    try { setDetail(await audiobookApi.getProject(project.id)); return true }
+    catch (error) { toast.error(formatApiError(error), {id: 'book-sync-'+project.id}); return false }
   }, [project.id])
 
   const fetchSegments = useCallback(async () => {
-    try { setSegments(await audiobookApi.getSegments(project.id)) } catch {}
+    try { setSegments(await audiobookApi.getSegments(project.id)); return true }
+    catch (error) { toast.error(formatApiError(error), {id: 'book-sync-'+project.id}); return false }
   }, [project.id])
 
   useEffect(() => {
@@ -408,8 +407,18 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
   useEffect(() => {
     const shouldPoll = isPolling || ['analyzing', 'generating'].includes(project.status) || hasParsingChapter || generatingChapterIndices.size > 0
     if (!shouldPoll) return
-    const id = setInterval(() => { onRefresh(); fetchSegments(); fetchDetail() }, 1500)
-    return () => clearInterval(id)
+    let stopped = false
+    let delay = 2500
+    let id: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      const results = await Promise.all([fetchSegments(), fetchDetail()])
+      if (stopped) return
+      onRefresh()
+      delay = results.every(Boolean) ? 2500 : Math.min(30000, delay * 2)
+      id = setTimeout(poll, delay)
+    }
+    id = setTimeout(poll, delay)
+    return () => { stopped = true; clearTimeout(id) }
   }, [isPolling, project.status, hasParsingChapter, generatingChapterIndices, onRefresh, fetchSegments, fetchDetail])
 
   useEffect(() => {
@@ -438,7 +447,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       await audiobookApi.analyze(project.id, { turbo: true })
       toast.success(t('projectCard.analyzeStarted'))
       onRefresh()
-    } catch (e: any) {
+    } catch (e) {
       setIsPolling(false)
       toast.error(formatApiError(e))
     } finally {
@@ -453,7 +462,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       toast.success(t('projectCard.confirm.chaptersRecognized'))
       onRefresh()
       fetchDetail()
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     } finally {
       setLoadingAction(false)
@@ -467,7 +476,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
         ? t('projectCard.chapters.parseStarted', { title })
         : t('projectCard.chapters.parseStartedDefault'))
       fetchDetail()
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     }
   }
@@ -486,7 +495,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
         : t('projectCard.chapters.generateAllStarted'))
       onRefresh()
       fetchSegments()
-    } catch (e: any) {
+    } catch (e) {
       if (chapterIndex !== undefined) {
         setGeneratingChapterIndices(prev => { const n = new Set(prev); n.delete(chapterIndex); return n })
       } else {
@@ -506,7 +515,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       toast.success(t('projectCard.chapters.parseAllStarted'))
       onRefresh()
       fetchDetail()
-    } catch (e: any) {
+    } catch (e) {
       setIsPolling(false)
       toast.error(formatApiError(e))
     } finally {
@@ -521,7 +530,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       toast.success(t('projectCard.chapters.parseAllStarted'))
       onRefresh()
       fetchDetail()
-    } catch (e: any) {
+    } catch (e) {
       setIsPolling(false)
       toast.error(formatApiError(e))
     }
@@ -534,7 +543,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       await audiobookApi.regenerateCharacterPreview(project.id, charId)
       toast.success(t('projectCard.characters.savedSuccess')) // or add a new toast key
       setVoiceKeys(prev => ({ ...prev, [charId]: (prev[charId] || 0) + 1 }))
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     } finally {
       setRegeneratingVoices(prev => {
@@ -558,7 +567,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       toast.success(t('projectCard.chapters.generateAllStarted'))
       onRefresh()
       fetchSegments()
-    } catch (e: any) {
+    } catch (e) {
       setIsPolling(false)
       toast.error(formatApiError(e))
     } finally {
@@ -580,7 +589,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       onRefresh()
       fetchDetail()
       fetchSegments()
-    } catch (e: any) {
+    } catch (e) {
       setIsPolling(false)
       toast.error(formatApiError(e))
     } finally {
@@ -595,7 +604,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       setIsPolling(false)
       setGeneratingChapterIndices(new Set())
       setTimeout(() => { onRefresh(); fetchDetail(); fetchSegments() }, 1000)
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     }
   }
@@ -615,7 +624,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
         : `${project.title}.mp3`
       a.click()
       URL.revokeObjectURL(url)
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     } finally {
       setLoadingAction(false)
@@ -628,7 +637,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       await audiobookApi.deleteProject(project.id)
       toast.success(t('projectCard.deleteSuccess'))
       onRefresh()
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     }
   }
@@ -649,7 +658,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
       setEditingCharId(null)
       await fetchDetail()
       toast.success(t('projectCard.characters.savedSuccess'))
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     }
   }
@@ -702,7 +711,7 @@ function ProjectCard({ project, onRefresh }: { project: AudiobookProject; onRefr
               {t('status.turboActive')}
             </Badge>
           )}
-          <Badge variant={(STATUS_COLORS[displayStatus] || 'secondary') as any}>
+          <Badge variant={(STATUS_COLORS[displayStatus] || 'secondary')}>
             {t(`status.${displayStatus}`, { defaultValue: displayStatus })}
           </Badge>
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setExpanded(!expanded)}>
@@ -1106,7 +1115,7 @@ export default function Audiobook() {
     try {
       const list = await audiobookApi.listProjects()
       setProjects(list)
-    } catch (e: any) {
+    } catch (e) {
       toast.error(formatApiError(e))
     } finally {
       setLoading(false)

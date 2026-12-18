@@ -1,12 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-
-interface ThemeContextType {
-  theme: 'light' | 'dark'
-  setTheme: (theme: 'light' | 'dark') => void
-  toggleTheme: () => void
-}
-
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
+import { ThemeContext } from './useTheme'
+import { useEffect, useState, type ReactNode } from 'react'
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
@@ -28,7 +21,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             document.documentElement.classList.remove('dark')
           }
         }
-      } catch (error) {}
+      } catch { /* Optional browser storage or cleanup unavailable. */ }
     }
 
     mediaQuery.addEventListener('change', handleSystemThemeChange)
@@ -40,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     try {
       localStorage.setItem('theme', newTheme)
-    } catch (error) {}
+    } catch { /* Optional browser storage or cleanup unavailable. */ }
 
     if (newTheme === 'dark') {
       document.documentElement.classList.add('dark')
@@ -58,12 +51,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       {children}
     </ThemeContext.Provider>
   )
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext)
-  if (context === undefined) {
-    throw new Error('useTheme must be used within a ThemeProvider')
-  }
-  return context
 }

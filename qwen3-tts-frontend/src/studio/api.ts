@@ -3,6 +3,7 @@ import type {
   PreflightReport,
   RenderResult,
   StudioClip,
+  StudioCharacter,
   StudioHealth,
   StudioHistory,
   StudioMeta,
@@ -27,6 +28,31 @@ import type {
 
 const BASE = (import.meta.env.VITE_STUDIO_API_URL as string | undefined) ?? '/studio-api'
 
+const revisions = new Map<string, string | null>()
+export interface WorkState {
+  status?: 'running' | 'pausing' | 'paused' | 'finished'
+  remaining: string[]
+  done: number
+  elapsed: number
+  errors: Record<string, string>
+  skipped: number
+  total: number
+}
+export interface Direction {
+  id: string
+  label: string
+  speed: number
+  volume: number
+  pause: number
+  source: string
+}
+export interface Issue {
+  id: string
+  reason: string
+  text: string
+  index: number
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     ...init,
@@ -45,6 +71,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(detail || `Error ${response.status}`)
   }
+  const versions = response.headers.get('X-Studio-Revisions')
+  if (versions)
+    for (const [id, revision] of Object.entries<string>(JSON.parse(versions))) revisions.set(id, revision)
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
@@ -60,13 +89,60 @@ export const studioApi = {
   meta: () => request<StudioMeta>('/api/meta'),
   voices: () => request<StudioVoice[]>('/api/voices'),
   projects: () => request<StudioProjectSummary[]>('/api/projects'),
-  project: (id: string) => request<StudioProject>(`/api/projects/${id}`),
+  project: async (id: string) => {
+    const book = await request<StudioProject>('/api/projects/' + id)
+    revisions.set(id, book.revision ?? null)
+    return book
+  },
+  issues: (id: string) => request<Issue[]>('/api/projects/' + id + '/issues'),
+  queue: (id: string, action?: string, clipIds?: string[]) =>
+    request<WorkState>(
+      '/api/projects/' + id + '/queue',
+      action ? { method: 'POST', body: JSON.stringify({ action, clipIds }) } : {},
+    ),
+  audition: async (id: string, characterId: string, text: string) =>
+    (
+      await request<{ audio: string }>('/api/projects/' + id + '/audition', {
+        method: 'POST',
+        body: JSON.stringify({ characterId, text }),
+      })
+    ).audio,
+  direction: (id: string, clipId: string) =>
+    request<Direction>('/api/projects/' + id + '/direction', {
+      method: 'POST',
+      body: JSON.stringify({ clipId }),
+    }),
+  reference: (id: string, cid: string, file: File, text: string) =>
+    request<StudioCharacter>(
+      '/api/projects/' + id + '/characters/' + cid + '/reference?text=' + encodeURIComponent(text),
+      {
+        method: 'POST',
+        body: file,
+        headers: { 'Content-Type': 'audio/wav' },
+      },
+    ),
+  previewBook: (file: File) =>
+    request<{
+      title: string
+      chapters: { title: string }[]
+      characters: { name: string }[]
+      stats: { lines: number }
+    }>('/api/projects/import-book?preview=true&filename=' + encodeURIComponent(file.name), {
+      method: 'POST',
+      body: file,
+    }),
   reader: (id: string) => request<StudioReaderResponse>(`/api/projects/${id}/reader`),
   createProject: (title: string, language = 'es') =>
     request<StudioProject>('/api/projects', { method: 'POST', body: JSON.stringify({ title, language }) }),
   demo: () => request<StudioProject>('/api/projects/demo', { method: 'POST', body: '{}' }),
   updateProject: (project: StudioProject) =>
-    request<StudioProject>(`/api/projects/${project.id}`, { method: 'PUT', body: JSON.stringify(project) }),
+    request<StudioProject>(`/api/projects/${project.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...project,
+        revision: revisions.has(project.id) ? revisions.get(project.id) : (project.revision ?? null),
+      }),
+    }),
   deleteProject: (id: string) => request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
   importScript: (script: unknown, title?: string) =>
     request<StudioProject>('/api/projects/import-script', {
@@ -101,7 +177,10 @@ export const studioApi = {
   deleteClip: (projectId: string, clipId: string) =>
     request<void>(`/api/projects/${projectId}/clips/${clipId}`, { method: 'DELETE' }),
   generateClip: (projectId: string, clipId: string) =>
-    request<StudioClip>(`/api/projects/${projectId}/clips/${clipId}/generate`, { method: 'POST', body: '{}' }),
+    request<StudioClip>(`/api/projects/${projectId}/clips/${clipId}/generate`, {
+      method: 'POST',
+      body: '{}',
+    }),
   generateAll: (projectId: string, missingOnly = true) =>
     request<{ generated: number; errors: { clipId: string; error: string }[]; project: StudioProject }>(
       `/api/projects/${projectId}/generate`,
@@ -112,17 +191,22 @@ export const studioApi = {
       `/api/projects/${projectId}/audio?trackId=${encodeURIComponent(trackId)}&start=${start}&name=${encodeURIComponent(name)}`,
       { method: 'POST', body: blob, headers: { 'Content-Type': 'audio/wav' } },
     ),
-  render: (projectId: string, loudness = 'none', ducking?: DuckingSettings) =>
+  render: (projectId: string, loudness = 'none', ducking?: DuckingSettings, draft = false) =>
     request<RenderResult>(`/api/projects/${projectId}/render`, {
       method: 'POST',
-      body: JSON.stringify(ducking ? { loudness, ducking } : { loudness }),
+      body: JSON.stringify({ loudness, ducking, draft }),
     }),
   splitClip: (projectId: string, clipId: string, at: number) =>
-    request<{ left: StudioClip; right: StudioClip }>(
-      `/api/projects/${projectId}/clips/${clipId}/split`,
-      { method: 'POST', body: JSON.stringify({ at }) },
-    ),
-  transferClip: (projectId: string, clipId: string, targetProjectId: string, mode: 'move' | 'copy' = 'move') =>
+    request<{ left: StudioClip; right: StudioClip }>(`/api/projects/${projectId}/clips/${clipId}/split`, {
+      method: 'POST',
+      body: JSON.stringify({ at }),
+    }),
+  transferClip: (
+    projectId: string,
+    clipId: string,
+    targetProjectId: string,
+    mode: 'move' | 'copy' = 'move',
+  ) =>
     request<{ mode: 'move' | 'copy'; clip: StudioClip }>(
       `/api/projects/${projectId}/clips/${clipId}/transfer`,
       { method: 'POST', body: JSON.stringify({ targetProjectId, mode }) },
@@ -150,8 +234,7 @@ export const studioApi = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
-  compliance: (projectId: string) =>
-    request<ComplianceResponse>(`/api/projects/${projectId}/compliance`),
+  compliance: (projectId: string) => request<ComplianceResponse>(`/api/projects/${projectId}/compliance`),
   setCompliance: (projectId: string, settings: Partial<ComplianceSettings>) =>
     request<ComplianceResponse>(`/api/projects/${projectId}/compliance`, {
       method: 'PUT',
@@ -170,23 +253,23 @@ export const studioApi = {
     entryId: string,
     fields: Record<string, unknown>,
   ) =>
-    request<PronunciationResponse & { entry: unknown }>(`/api/projects/${projectId}/pronunciation/${kind}/${entryId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(fields),
-    }),
+    request<PronunciationResponse & { entry: unknown }>(
+      `/api/projects/${projectId}/pronunciation/${kind}/${entryId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(fields),
+      },
+    ),
   deletePronunciationEntry: (projectId: string, kind: PronunciationKind, entryId: string) =>
     request<void>(`/api/projects/${projectId}/pronunciation/${kind}/${entryId}`, { method: 'DELETE' }),
   previewPronunciation: (projectId: string, text?: string, language?: string) =>
-    request<PronunciationPreview | PronunciationScan>(
-      `/api/projects/${projectId}/pronunciation/preview`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          ...(text !== undefined ? { text } : {}),
-          ...(language ? { language } : {}),
-        }),
-      },
-    ),
+    request<PronunciationPreview | PronunciationScan>(`/api/projects/${projectId}/pronunciation/preview`, {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(text !== undefined ? { text } : {}),
+        ...(language ? { language } : {}),
+      }),
+    }),
   exportLexicon: async (projectId: string, format: 'json' | 'pls' = 'json') => {
     const response = await fetch(`${BASE}/api/projects/${projectId}/pronunciation/export?format=${format}`)
     if (!response.ok) throw new Error(`No se pudo exportar el lexicón (${response.status})`)
@@ -197,7 +280,10 @@ export const studioApi = {
       `/api/projects/${projectId}/pronunciation/import${merge ? '?merge=true' : ''}`,
       { method: 'POST', body: file, headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
     ),
-  rerender: (projectId: string, options: { preview?: boolean; includePending?: boolean; clipIds?: string[] }) =>
+  rerender: (
+    projectId: string,
+    options: { preview?: boolean; includePending?: boolean; clipIds?: string[] },
+  ) =>
     request<RerenderResult>(`/api/projects/${projectId}/rerender`, {
       method: 'POST',
       body: JSON.stringify({
