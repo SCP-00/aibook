@@ -1,5 +1,7 @@
 # Tu primer audiolibro con AIbook Studio 0.2
 
+[Abre la guía visual de Studio 0.2](guia-visual-studio-0.2.md) para localizar cada control en las capturas anotadas.
+
 Vas a importar tres frases, grabar dos versiones de la primera y elegir cuál se escucha en el libro. Si actualizas una instalación anterior, cierra Studio y copia el directorio completo `studio/data` o el configurado en `STUDIO_DATA_DIR`. El JSON de un libro por sí solo deja fuera el audio.
 
 ## Preparar Windows
