@@ -441,6 +441,11 @@ def on_startup() -> None:
     seed_demo()
 
 
+@app.get("/api/ping")
+async def ping() -> dict:
+    return {"ok": True}
+
+
 @app.get("/api/health")
 async def health() -> dict:
     available = False

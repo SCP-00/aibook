@@ -59,6 +59,16 @@ El render acepta un preset de sonoridad en la barra superior o con `--loudness`:
 `none`, `podcast-stereo` (-16 LUFS), `podcast-mono` (-19 LUFS) y `audiobook-acx` (-20 LUFS, pico -3 dB).
 La medición usa la curva K de ITU-R BS.1770 con compuertas. La respuesta incluye `lufs`, `peakDb`, `rmsDb` y `gainDb`.
 
+## Lanzador (API + Studio)
+
+En Windows, `scripts/AIbook-Studio.cmd` y `scripts/ZONOS3-AIbook.cmd` llaman a `scripts/launch-aibook.ps1`. El lanzador enciende ZONOS3-Mini si no está activo (`AIBOOK_ZONOS_SCRIPT` o el `start-zonos.ps1` habitual), inicia la API (`:8787`) y el frontend (`:5173`) en segundo plano si no están corriendo, espera a que respondan, abre `http://127.0.0.1:5173/studio` y guarda los logs en `studio/data/logs/`. Los PID se guardan en `studio/data/run/` para detenerlos con `-Stop`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-aibook.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-aibook.ps1 -NoZonos -NoBrowser
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-aibook.ps1 -Stop
+```
+
 ## Ducking de música
 
 `studio/ducking.py` baja la música cuando hay voz. Se activa en el inspector del proyecto (**Ducking de música**) o con el comando `ducking`. El render separa la voz y la música, mide la voz con un umbral y aplica ataque y liberación a la ganancia de la música. El informe del render incluye `ducking` (`enabled`, `amountDb`, `activeRatio`, `minMusicGainDb`). El paquete y el preflight usan el mismo pipeline.
@@ -269,4 +279,5 @@ Imprime una configuración lista con:
 - `rerender.py`: regeneración de líneas cambiadas, bloqueo de clips y costo estimado.
 - `pronunciation.py`: diccionario de pronunciación (reglas, alias, fonemas, importar/exportar lexicón).
 - `compliance.py`: etiquetas de voz sintética, metadatos y aviso en la exportación.
+- `scripts/launch-aibook.ps1`: lanzador de escritorio que enciende API y Studio.
 - `seed/`: proyecto demo y audio incluido.

@@ -53,8 +53,11 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
 
 ## Fase 3 — Extras
 
-- [ ] **Lanzador con API y Studio** — `scripts/`.
+- [x] **Lanzador con API y Studio** — `scripts/`.
       El ejecutable del Escritorio también enciende la API y abre el Studio.
+      `scripts/launch-aibook.ps1` + `AIbook-Studio.cmd` + `ZONOS3-AIbook.cmd`:
+      inicia ZONOS3 si falta, API (:8787) y frontend (:5173), abre el Studio y
+      permite detenerlos con `-Stop`.
 
 ## Notas de diseño
 
