@@ -45,7 +45,9 @@ Abre `http://127.0.0.1:5173/studio`. La primera vez carga un demo con 34 clips r
 
 ### Lanzador de escritorio (Windows)
 
-`AIbook Studio.exe` es la aplicación de escritorio: abre el lanzador sin ventana negra y, si falla, muestra el error. Se genera con `scripts\build-launcher.ps1`, y `scripts\create-desktop-shortcut.ps1` crea el acceso directo **AIbook Studio** en el Escritorio con el icono del proyecto.
+`AIbook Studio.exe` es la aplicación de escritorio: abre el lanzador sin ventana negra y, si falla, muestra el error. Se genera con `scripts\build-launcher.ps1`, y `scripts\create-desktop-shortcut.ps1` crea el acceso directo **AIbook Studio** en el Escritorio con el logo `assets\aibook-logo.ico`.
+
+En el Studio, el botón **Lector** abre el guion sincronizado con el audio: resalta la línea activa y muestra quién habla y su emoción. Los personajes pueden usar una voz clonada desde un WAV de referencia (`POST /api/projects/{id}/characters/{cid}/reference`).
 
 También puedes usar doble clic en `scripts\ZONOS3-AIbook.cmd` o `scripts\AIbook-Studio.cmd`: enciende ZONOS3-Mini (si hay `start-zonos.ps1`), la API (:8787) y el frontend (:5173), espera a que respondan y abre `http://127.0.0.1:5173/studio` en el navegador. Los servidores quedan en segundo plano y los logs se guardan en `studio/data/logs/`.
 

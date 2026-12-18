@@ -11,6 +11,7 @@ import { PackageModal } from './components/PackageModal'
 import { PreflightModal } from './components/PreflightModal'
 import { PronunciationModal } from './components/PronunciationModal'
 import { QAModal } from './components/QAModal'
+import { ReaderModal } from './components/ReaderModal'
 import { RerenderModal } from './components/RerenderModal'
 import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
@@ -98,6 +99,7 @@ export default function StudioPage() {
   const [packageOpen, setPackageOpen] = useState(false)
   const [packageLoading, setPackageLoading] = useState(false)
   const [packageReport, setPackageReport] = useState<PackageReport | null>(null)
+  const [readerOpen, setReaderOpen] = useState(false)
   const readyRef = useRef(false)
   const player = useStudioPlayer(project)
 
@@ -873,6 +875,7 @@ export default function StudioPage() {
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+      if (readerOpen) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault()
         void restoreHistory(event.shiftKey ? 'redo' : 'undo')
@@ -908,7 +911,7 @@ export default function StudioPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [deleteChapter, deleteClip, player, project, restoreHistory, selectedChapterId, selectedClipId, splitClipAt])
+  }, [deleteChapter, deleteClip, player, project, readerOpen, restoreHistory, selectedChapterId, selectedClipId, splitClipAt])
 
   if (loading) {
     return (
@@ -946,6 +949,7 @@ export default function StudioPage() {
         onPronunciation={() => setPronunciationOpen(true)}
         onRerender={() => void runRerender(true)}
         onPackage={() => void runPackage()}
+        onReader={() => setReaderOpen(true)}
         startingZonos={startingZonos}
         onStartZonos={() => void startZonos()}
       />
@@ -1162,6 +1166,14 @@ export default function StudioPage() {
         onClose={() => setPreflightOpen(false)}
         onRun={() => void runPreflight()}
       />
+
+      {project ? (
+        <ReaderModal
+          open={readerOpen}
+          projectId={project.id}
+          onClose={() => setReaderOpen(false)}
+        />
+      ) : null}
 
       <PackageModal
         open={packageOpen}

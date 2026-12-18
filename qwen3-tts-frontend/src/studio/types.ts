@@ -189,6 +189,41 @@ export interface ComplianceResponse {
   check: { passed: boolean; enabled: boolean; checks: ComplianceCheckItem[]; warnings: string[] }
 }
 
+export interface ReaderLine {
+  index: number
+  id: string
+  start: number
+  duration: number
+  end: number
+  text: string
+  type: ClipType
+  characterId?: string | null
+  speaker: string
+  speakerColor: string
+  emotion: string
+  emotionLabel: string
+  audio?: string | null
+  status?: ClipStatus
+}
+
+export interface ReaderCharacter {
+  id: string
+  name: string
+  color: string
+  notes: string
+}
+
+export interface StudioReaderResponse {
+  projectId: string
+  title: string
+  description: string
+  language: string
+  mix: { filename: string; url: string; duration: number } | null
+  characters: ReaderCharacter[]
+  lines: ReaderLine[]
+  duration: number
+}
+
 export interface StudioProject {
   id: string
   title: string
@@ -202,6 +237,7 @@ export interface StudioProject {
   compliance?: ComplianceSettings
   pronunciation?: PronunciationDictionary
   import?: BookImportInfo
+  lastRender?: { filename: string; url?: string; duration: number; lufs?: number } | null
   createdAt: string
   updatedAt: string
 }

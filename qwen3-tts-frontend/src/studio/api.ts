@@ -9,6 +9,7 @@ import type {
   StudioProject,
   StudioProjectSummary,
   StudioVoice,
+  StudioReaderResponse,
   StartZonosResult,
   StudioChapter,
   DuckingSettings,
@@ -60,6 +61,7 @@ export const studioApi = {
   voices: () => request<StudioVoice[]>('/api/voices'),
   projects: () => request<StudioProjectSummary[]>('/api/projects'),
   project: (id: string) => request<StudioProject>(`/api/projects/${id}`),
+  reader: (id: string) => request<StudioReaderResponse>(`/api/projects/${id}/reader`),
   createProject: (title: string, language = 'es') =>
     request<StudioProject>('/api/projects', { method: 'POST', body: JSON.stringify({ title, language }) }),
   demo: () => request<StudioProject>('/api/projects/demo', { method: 'POST', body: '{}' }),

@@ -22,7 +22,11 @@ if (-not (Test-Path $Source)) {
     exit 1
 }
 
-& $csc /nologo /target:winexe "/out:$Output" /r:System.Windows.Forms.dll $Source
+$Icon = Join-Path $Root 'assets\aibook-logo.ico'
+$buildArgs = @('/nologo', '/target:winexe', "/out:$Output", '/r:System.Windows.Forms.dll')
+if (Test-Path $Icon) { $buildArgs += "/win32icon:$Icon" }
+$buildArgs += $Source
+& $csc @buildArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: no se pudo compilar el lanzador (codigo $LASTEXITCODE)."
     exit $LASTEXITCODE

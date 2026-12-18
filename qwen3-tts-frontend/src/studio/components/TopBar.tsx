@@ -28,6 +28,7 @@ interface TopBarProps {
   onPronunciation: () => void
   onRerender: () => void
   onPackage: () => void
+  onReader: () => void
   startingZonos: boolean
   onStartZonos: () => void
 }
@@ -58,6 +59,7 @@ export function TopBar({
   onPronunciation,
   onRerender,
   onPackage,
+  onReader,
   startingZonos,
   onStartZonos,
 }: TopBarProps) {
@@ -186,6 +188,16 @@ export function TopBar({
           {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
           {rendering ? 'Mezclando…' : 'Renderizar'}
         </button>
+        {project ? (
+          <button
+            type="button"
+            onClick={onReader}
+            className="flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-violet-400/30 bg-violet-400/10 px-2 text-[11px] font-medium text-violet-200 hover:bg-violet-400/20"
+            title="Lector sincronizado: guion, personajes y emociones"
+          >
+            <BookOpen className="h-3.5 w-3.5" /> Lector
+          </button>
+        ) : null}
         {project ? (
           <a
             href={subtitlesUrl(project.id)}

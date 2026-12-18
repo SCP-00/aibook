@@ -15,6 +15,7 @@ or:
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import json
 import math
@@ -73,9 +74,10 @@ EXPORT_DIR = DATA_DIR / "exports"
 PROJECT_DIR = DATA_DIR / "projects"
 HISTORY_DIR = DATA_DIR / "history"
 TAKES_DIR = DATA_DIR / "takes"
+REF_DIR = DATA_DIR / "refs"
 SEED_DIR = BASE_DIR / "seed"
 
-for folder in (AUDIO_DIR, EXPORT_DIR, PROJECT_DIR, HISTORY_DIR, TAKES_DIR):
+for folder in (AUDIO_DIR, EXPORT_DIR, PROJECT_DIR, HISTORY_DIR, TAKES_DIR, REF_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
 project_history = project_history_module.ProjectHistory(HISTORY_DIR)
@@ -309,7 +311,25 @@ def track_end(project: dict, track_id: str) -> float:
     return round(max(ends or [0]), 2)
 
 
+def resolve_reference(project: dict, clip: dict) -> Optional[tuple[Path, str]]:
+    """Return the reference WAV path and text for cloning, if the clip or character has one."""
+    candidates = [(clip.get("referenceAudio"), clip.get("referenceText"))]
+    character = find_character(project, clip.get("characterId")) or {}
+    candidates.append((character.get("referenceAudio"), character.get("referenceText")))
+    for filename, text in candidates:
+        if not filename:
+            continue
+        path = REF_DIR / Path(str(filename)).name
+        if path.exists():
+            return path, str(text or "").strip()
+    return None
+
+
 def resolve_voice(project: dict, clip: dict) -> str:
+    reference = resolve_reference(project, clip)
+    if reference:
+        character = find_character(project, clip.get("characterId")) or {}
+        return str(clip.get("voice") or character.get("voice") or "clon_voz")
     if clip.get("voice"):
         return clip["voice"]
     character = find_character(project, clip.get("characterId"))
@@ -821,10 +841,45 @@ async def update_character(project_id: str, character_id: str, payload: dict = B
     character = find_character(project, character_id)
     if not character:
         raise HTTPException(404, "Personaje no encontrado")
-    for key in ("name", "voice", "language", "attitude", "speed", "color", "notes"):
+    for key in ("name", "voice", "language", "attitude", "speed", "color", "notes", "referenceAudio", "referenceText"):
         if key in payload:
             character[key] = payload[key]
     save_project(project)
+    return character
+
+
+@app.post("/api/projects/{project_id}/characters/{character_id}/reference")
+async def upload_character_reference(
+    project_id: str,
+    character_id: str,
+    request: Request,
+    text: str = Query(""),
+) -> dict:
+    """Upload a WAV voice reference for cloning a character voice."""
+    project = load_project(project_id)
+    character = find_character(project, character_id)
+    if not character:
+        raise HTTPException(404, "Personaje no encontrado")
+    raw = await request.body()
+    if len(raw) < 100:
+        raise HTTPException(400, "Audio de referencia vacío")
+    try:
+        data, rate = read_wav_bytes(raw)
+        data = resample(data, rate)
+    except Exception as exc:
+        raise HTTPException(400, f"WAV de referencia inválido: {exc}") from exc
+    if len(data) / SR < 1.0:
+        raise HTTPException(400, "La referencia debe durar al menos 1 segundo")
+    filename = f"ref_{project_id}_{character_id}_{uuid.uuid4().hex[:6]}.wav"
+    write_wav(REF_DIR / filename, data)
+    old = character.get("referenceAudio")
+    character["referenceAudio"] = filename
+    character["referenceText"] = str(text or "").strip()
+    save_project(project)
+    if old and old != filename:
+        old_path = REF_DIR / Path(str(old)).name
+        if old_path.exists():
+            old_path.unlink(missing_ok=True)
     return character
 
 
@@ -1016,10 +1071,18 @@ async def generate_clip(project_id: str, clip_id: str) -> dict:
     payload = {
         "input": spoken,
         "lang": language,
-        "voice": voice,
         "seed": int(clip.get("seed") or 42),
         "speed": max(0.5, min(1.6, speed)),
     }
+    reference = resolve_reference(project, clip)
+    if reference:
+        ref_path, ref_text = reference
+        payload["speaker_ref_b64"] = base64.b64encode(ref_path.read_bytes()).decode("ascii")
+        if ref_text:
+            payload["speaker_ref_text"] = ref_text
+        payload.pop("voice", None)
+    else:
+        payload["voice"] = voice
     clip["status"] = "generating"
     clip["error"] = None
     save_project(project)
@@ -1156,6 +1219,15 @@ async def render_project(project_id: str, payload: dict = Body(default={})) -> d
         "size": (EXPORT_DIR / filename).stat().st_size,
     }
     result.update(report)
+    project["lastRender"] = {
+        "filename": filename,
+        "url": result["url"],
+        "duration": duration,
+        "loudnessPreset": result.get("loudnessPreset"),
+        "lufs": result.get("lufs"),
+        "generatedAt": now_iso(),
+    }
+    save_project(project)
     return result
 
 
@@ -1280,6 +1352,72 @@ async def preflight_project(project_id: str, payload: dict = Body(default={})) -
     result = preflight_module.check_acx(mix, SR, bit_depth=16, channels=1)
     result["render"] = report
     return result
+
+
+@app.get("/api/projects/{project_id}/reader")
+async def project_reader(project_id: str) -> dict:
+    """Return the ordered script with speakers, emotions and sync timing."""
+    project = load_project(project_id)
+    characters = project.get("characters", [])
+    by_id = {c.get("id"): c for c in characters}
+    attitude_labels = {item["id"]: item["label"] for item in ATTITUDES}
+    voice_types = {"dialogue", "narration", "thought"}
+    source = sorted(
+        [
+            clip for clip in project.get("clips", [])
+            if clip.get("type") in voice_types and str(clip.get("text") or "").strip()
+        ],
+        key=lambda c: float(c.get("start", 0)),
+    )
+    lines = []
+    for index, clip in enumerate(source, 1):
+        character = by_id.get(clip.get("characterId")) or {}
+        attitude = str(clip.get("attitude") or "neutral")
+        speaker = character.get("name")
+        if not speaker:
+            speaker = "Narrador" if clip.get("type") == "narration" else "Voz"
+        lines.append({
+            "index": index,
+            "id": clip.get("id"),
+            "start": round(float(clip.get("start", 0)), 3),
+            "duration": round(float(clip.get("duration", 0)), 3),
+            "end": round(float(clip.get("start", 0)) + float(clip.get("duration", 0)), 3),
+            "text": str(clip.get("text") or "").strip(),
+            "type": clip.get("type"),
+            "characterId": clip.get("characterId"),
+            "speaker": speaker,
+            "speakerColor": character.get("color") or "#38bdf8",
+            "emotion": attitude,
+            "emotionLabel": attitude_labels.get(attitude, attitude),
+            "audio": clip.get("audio"),
+            "status": clip.get("status"),
+        })
+    mix = None
+    last = project.get("lastRender") if isinstance(project.get("lastRender"), dict) else None
+    if last and last.get("filename") and (EXPORT_DIR / Path(str(last["filename"])).name).exists():
+        mix = {
+            "filename": Path(str(last["filename"])).name,
+            "url": f"/api/audio/{Path(str(last['filename'])).name}",
+            "duration": float(last.get("duration") or 0),
+        }
+    return {
+        "projectId": project_id,
+        "title": project.get("title", "Sin título"),
+        "description": project.get("description", ""),
+        "language": project.get("language", "es"),
+        "mix": mix,
+        "characters": [
+            {
+                "id": c.get("id"),
+                "name": c.get("name"),
+                "color": c.get("color") or "#38bdf8",
+                "notes": c.get("notes") or "",
+            }
+            for c in characters
+        ],
+        "lines": lines,
+        "duration": max([line["end"] for line in lines] or [0.0]),
+    }
 
 
 @app.get("/api/projects/{project_id}/chapters")

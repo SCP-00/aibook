@@ -75,6 +75,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-aibook.ps1 -S
 
 Si el indicador de la barra superior dice **ZONOS3 sin conexión**, aparece el botón **Encender ZONOS3**: inicia `start-zonos.ps1` en una ventana nueva y espera a que responda. La API es `POST /api/zonos/start` (devuelve `started`, `available`, `message`; 404 si falta el script, 400 fuera de Windows). También está en CLI `start-zonos` y en MCP `start_zonos`. La ruta del script se busca en `AIBOOK_ZONOS_SCRIPT`, `scripts/start-zonos.ps1` del repo o la ruta local habitual.
 
+## Voces con referencia y lector sincronizado
+
+- **Voz clonada por personaje:** sube un WAV de referencia con `POST /api/projects/{pid}/characters/{cid}/reference?text=...` (cuerpo WAV, mínimo 1 s). El personaje guarda `referenceAudio` y `referenceText`. Al generar, la API envía `speaker_ref_b64` a ZONOS3 en lugar de `voice`.
+- **Lector:** el botón **Lector** de la barra superior abre el guion sincronizado con la mezcla renderizada. Muestra el personaje, su color, el tipo de línea y la emoción (`attitude`), resalta la línea activa y hace scroll automático. Permite saltar de línea, pausar, ver el progreso y volver a reproducir. Si no hay mezcla renderizada, reproduce las líneas en orden. La API es `GET /api/projects/{pid}/reader`; la última mezcla se guarda en `project.lastRender` al llamar a `POST /api/projects/{pid}/render`.
+
 ## Ducking de música
 
 `studio/ducking.py` baja la música cuando hay voz. Se activa en el inspector del proyecto (**Ducking de música**) o con el comando `ducking`. El render separa la voz y la música, mide la voz con un umbral y aplica ataque y liberación a la ganancia de la música. El informe del render incluye `ducking` (`enabled`, `amountDb`, `activeRatio`, `minMusicGainDb`). El paquete y el preflight usan el mismo pipeline.
@@ -285,6 +290,7 @@ Imprime una configuración lista con:
 - `rerender.py`: regeneración de líneas cambiadas, bloqueo de clips y costo estimado.
 - `pronunciation.py`: diccionario de pronunciación (reglas, alias, fonemas, importar/exportar lexicón).
 - `compliance.py`: etiquetas de voz sintética, metadatos y aviso en la exportación.
+- `assets/aibook-logo.ico`: icono de la aplicación y del acceso directo de escritorio.
 - `scripts/launch-aibook.ps1`: lanzador de escritorio que enciende API y Studio.
 - `scripts/AIbookLauncher.cs`: código de `AIbook Studio.exe`; `build-launcher.ps1` y `create-desktop-shortcut.ps1` lo compilan e instalan el acceso directo.
 - `seed/`: proyecto demo y audio incluido.
