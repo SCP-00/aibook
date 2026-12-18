@@ -119,6 +119,29 @@ $PY studio/cli.py import-lexicon <proyecto> lexico.pls --merge
 
 API: `GET/PUT /api/projects/{id}/pronunciation`, `POST/PATCH/DELETE .../pronunciation/{rules|aliases|phonemes}[/{entry_id}]`, `POST .../pronunciation/preview`, `GET .../pronunciation/export?format=json|pls` y `POST .../pronunciation/import?merge=true` (acepta JSON o PLS). En la interfaz se abre con el botón de libro de la barra superior (**Diccionario de pronunciación**). MCP: `list_pronunciation`, `add_pronunciation_entry`, `update_pronunciation_entry`, `delete_pronunciation_entry`, `preview_pronunciation`, `export_lexicon`, `import_lexicon`.
 
+## Voz sintética y cumplimiento
+
+`studio/compliance.py` guarda la configuración de cumplimiento del proyecto en `project["compliance"]`:
+
+- **Aviso de voz sintética** (`enabled`, `disclosure`): por defecto activo con texto en español.
+- **Tipo de voz** (`voiceType`): `synthetic` (voz sintética) o `cloned` (voz clonada).
+- **Metadatos** (`author`, `publisher`, `rights`, `contact`).
+
+El paquete exportado incluye:
+- `{proyecto}_compliance.json` con el documento de metadatos (`syntheticVoice`, modelo ZONOS3-Mini, aviso, autor, derechos, duración y capítulos).
+- `{proyecto}_aviso-voz-sintetica.txt` con el aviso en texto (si está activo).
+- Etiquetas en el M4B/MP3 (`title`, `album`, `artist`, `genre`, `comment`, `description`, `encoded_by`, `publisher`, `copyright`) con el aviso de voz sintética.
+- El campo `compliance` en la respuesta de `package` y `GET/PUT /api/projects/{id}/compliance`.
+
+```bash
+$PY studio/cli.py compliance <proyecto>
+$PY studio/cli.py set-compliance <proyecto> --enable --voice-type synthetic --author "Ana Pérez" --rights "© 2026"
+$PY studio/cli.py set-compliance <proyecto> --disable
+$PY studio/cli.py set-compliance <proyecto> --disclosure "Narrado con voces de IA."
+```
+
+API: `GET/PUT /api/projects/{id}/compliance`. En la interfaz se edita en la tarjeta **Voz sintética y cumplimiento** del inspector del proyecto; el modal del paquete muestra el aviso. MCP: `get_compliance`, `configure_compliance`.
+
 ## Historial de tomas y A/B
 
 `studio/takes.py` guarda versiones de audio por línea:
@@ -225,7 +248,7 @@ Configuración para un cliente MCP (`.mcp.json`):
 }
 ```
 
-Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `list_pronunciation`, `add_pronunciation_entry`, `update_pronunciation_entry`, `delete_pronunciation_entry`, `preview_pronunciation`, `export_lexicon`, `import_lexicon`, `preview_rerender`, `rerender_changed`, `set_clip_lock`, `list_takes`, `save_take`, `use_take`, `delete_take`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
+Herramientas: `list_voices`, `list_projects`, `get_project`, `get_timeline`, `create_project`, `import_script`, `import_book`, `add_character`, `update_character`, `add_line`, `update_line`, `delete_line`, `split_line`, `move_line`, `get_history`, `undo_change`, `redo_change`, `generate_line`, `generate_all`, `set_background`, `configure_ducking`, `list_pronunciation`, `add_pronunciation_entry`, `update_pronunciation_entry`, `delete_pronunciation_entry`, `preview_pronunciation`, `export_lexicon`, `import_lexicon`, `get_compliance`, `configure_compliance`, `preview_rerender`, `rerender_changed`, `set_clip_lock`, `list_takes`, `save_take`, `use_take`, `delete_take`, `qa_project`, `render_project`, `preflight_project`, `list_chapters`, `export_package`, `export_subtitles`.
 
 Imprime una configuración lista con:
 
@@ -245,4 +268,5 @@ Imprime una configuración lista con:
 - `takes.py`: historial de tomas por línea, activación y comparación A/B.
 - `rerender.py`: regeneración de líneas cambiadas, bloqueo de clips y costo estimado.
 - `pronunciation.py`: diccionario de pronunciación (reglas, alias, fonemas, importar/exportar lexicón).
+- `compliance.py`: etiquetas de voz sintética, metadatos y aviso en la exportación.
 - `seed/`: proyecto demo y audio incluido.

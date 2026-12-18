@@ -14,9 +14,10 @@ import { QAModal } from './components/QAModal'
 import { RerenderModal } from './components/RerenderModal'
 import { Timeline } from './components/Timeline'
 import { TopBar } from './components/TopBar'
-import { DEFAULT_DUCKING } from './types'
+import { DEFAULT_COMPLIANCE, DEFAULT_DUCKING } from './types'
 import type {
   ClipTake,
+  ComplianceSettings,
   DuckingSettings,
   PackageReport,
   PreflightReport,
@@ -259,6 +260,13 @@ export default function StudioPage() {
     setProject((prev) => prev ? {
       ...prev,
       ducking: { ...DEFAULT_DUCKING, ...(prev.ducking ?? {}), ...fields },
+    } : prev)
+  }, [])
+
+  const updateCompliance = useCallback((fields: Partial<ComplianceSettings>) => {
+    setProject((prev) => prev ? {
+      ...prev,
+      compliance: { ...DEFAULT_COMPLIANCE, ...(prev.compliance ?? {}), ...fields },
     } : prev)
   }, [])
 
@@ -1040,6 +1048,7 @@ export default function StudioPage() {
             onDeleteChapter={deleteChapter}
             onSeek={player.seek}
             onUpdateDucking={updateDucking}
+            onUpdateCompliance={updateCompliance}
             takes={selectedClip && takesInfo?.clipId === selectedClip.id ? (takesInfo.takes as ClipTake[]) : []}
             activeTakeId={selectedClip && takesInfo?.clipId === selectedClip.id ? takesInfo.activeTakeId : null}
             onSaveTake={(clipId, label) => void saveTake(clipId, label)}

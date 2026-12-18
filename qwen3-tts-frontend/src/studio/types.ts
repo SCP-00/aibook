@@ -127,6 +127,68 @@ export interface PronunciationScan {
   changes: PronunciationScanChange[]
 }
 
+export type VoiceType = 'synthetic' | 'cloned'
+
+export interface ComplianceSettings {
+  enabled: boolean
+  voiceType: VoiceType
+  disclosure: string
+  author: string
+  publisher: string
+  rights: string
+  contact: string
+}
+
+export const DEFAULT_COMPLIANCE: ComplianceSettings = {
+  enabled: true,
+  voiceType: 'synthetic',
+  disclosure: 'Este audiolibro fue narrado con voces sintéticas generadas por inteligencia artificial.',
+  author: '',
+  publisher: '',
+  rights: '',
+  contact: '',
+}
+
+export interface ComplianceSyntheticVoice {
+  enabled: boolean
+  voiceType: VoiceType
+  label: string
+  model: string
+  generator: string
+  disclosure: string
+  notice: string
+}
+
+export interface ComplianceDocument {
+  projectId?: string | null
+  title: string
+  author: string | null
+  publisher: string | null
+  rights: string | null
+  contact: string | null
+  language: string
+  duration: number
+  chapterCount: number
+  syntheticVoice: ComplianceSyntheticVoice
+  generatedAt: string
+}
+
+export interface ComplianceCheckItem {
+  id: string
+  label: string
+  status: 'pass' | 'warn' | 'fail'
+  target: string
+  value: string
+}
+
+export interface ComplianceResponse {
+  projectId: string
+  compliance: ComplianceSettings
+  notice: string
+  metadata: ComplianceDocument
+  check: { passed: boolean; enabled: boolean; checks: ComplianceCheckItem[]; warnings: string[] }
+}
+
 export interface StudioProject {
   id: string
   title: string
@@ -137,6 +199,7 @@ export interface StudioProject {
   clips: StudioClip[]
   chapters?: StudioChapter[]
   ducking?: DuckingSettings
+  compliance?: ComplianceSettings
   pronunciation?: PronunciationDictionary
   import?: BookImportInfo
   createdAt: string
@@ -227,6 +290,7 @@ export interface PackageReport {
   duration: number
   chapters: Chapter[]
   files: PackageFile[]
+  compliance?: ComplianceDocument
   ffmpeg: boolean
   warnings: string[]
 }

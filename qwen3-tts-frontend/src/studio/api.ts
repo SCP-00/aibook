@@ -19,6 +19,8 @@ import type {
   PronunciationPreview,
   PronunciationResponse,
   PronunciationScan,
+  ComplianceResponse,
+  ComplianceSettings,
 } from './types'
 
 const BASE = (import.meta.env.VITE_STUDIO_API_URL as string | undefined) ?? '/studio-api'
@@ -141,6 +143,13 @@ export const studioApi = {
     request<{ projectId: string; ducking: DuckingSettings }>(`/api/projects/${projectId}/ducking`),
   setDucking: (projectId: string, settings: Partial<DuckingSettings>) =>
     request<{ projectId: string; ducking: DuckingSettings }>(`/api/projects/${projectId}/ducking`, {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
+  compliance: (projectId: string) =>
+    request<ComplianceResponse>(`/api/projects/${projectId}/compliance`),
+  setCompliance: (projectId: string, settings: Partial<ComplianceSettings>) =>
+    request<ComplianceResponse>(`/api/projects/${projectId}/compliance`, {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),

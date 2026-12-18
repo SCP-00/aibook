@@ -46,8 +46,10 @@ conecta a la API, CLI, MCP e interfaz por interfaces pequeñas.
 - [x] **Diccionario de pronunciación** — `studio/pronunciation.py`.
       Reglas por proyecto, alias y fonemas, importar/exportar lexicón.
       Se aplica al generar (campo `spokenText`), API, CLI, MCP y modal en la UI.
-- [ ] **Etiquetas de voz sintética y cumplimiento** — `studio/compliance.py`.
+- [x] **Etiquetas de voz sintética y cumplimiento** — `studio/compliance.py`.
       Metadatos y aviso de voz sintética en la exportación.
+      Aviso por proyecto, `compliance.json`, aviso TXT, etiquetas ID3/ffmpeg,
+      API, CLI, MCP y tarjeta en el inspector del proyecto.
 
 ## Fase 3 — Extras
 

@@ -38,6 +38,7 @@ try:
     from . import (
         audio_io,
         chapters as chapters_module,
+        compliance as compliance_module,
         ducking as ducking_module,
         history as project_history_module,
         importers as importers_module,
@@ -52,6 +53,7 @@ try:
 except ImportError:  # running as a script from studio/
     import audio_io
     import chapters as chapters_module
+    import compliance as compliance_module
     import ducking as ducking_module
     import history as project_history_module
     import importers as importers_module
@@ -396,6 +398,7 @@ def new_project(title: str, language: str = "es", description: str = "") -> dict
         "tracks": [dict(track) for track in DEFAULT_TRACKS],
         "clips": [],
         "ducking": dict(ducking_module.DEFAULT_SETTINGS),
+        "compliance": compliance_module.normalize_settings({}),
         "pronunciation": pronunciation_module.default_dictionary(),
         "createdAt": stamp,
         "updatedAt": stamp,
@@ -506,10 +509,12 @@ async def get_project(project_id: str) -> dict:
 @app.put("/api/projects/{project_id}")
 async def update_project(project_id: str, payload: dict = Body(...)) -> dict:
     current = load_project(project_id)
-    for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters", "ducking", "pronunciation"):
+    for key in ("title", "description", "language", "characters", "tracks", "clips", "chapters", "ducking", "compliance", "pronunciation"):
         if key in payload:
             if key == "ducking":
                 current[key] = ducking_module.normalize_settings(payload[key])
+            elif key == "compliance":
+                current[key] = compliance_module.normalize_settings(payload[key])
             elif key == "pronunciation":
                 current[key] = pronunciation_module.normalize_dictionary(payload[key])
             else:
@@ -537,6 +542,35 @@ async def set_ducking(project_id: str, payload: dict = Body(default={})) -> dict
     project["ducking"] = ducking_module.normalize_settings(merged)
     save_project(project)
     return {"projectId": project_id, "ducking": project["ducking"]}
+
+
+def compliance_payload(project_id: str, project: dict) -> dict:
+    chapters = chapters_module.detect_chapters(project)
+    return {
+        "projectId": project_id,
+        "compliance": compliance_module.get_settings(project),
+        "notice": compliance_module.disclosure_text(project),
+        "metadata": compliance_module.document(project, chapters),
+        "check": compliance_module.check_compliance(project),
+    }
+
+
+@app.get("/api/projects/{project_id}/compliance")
+async def get_compliance(project_id: str) -> dict:
+    project = load_project(project_id)
+    return compliance_payload(project_id, project)
+
+
+@app.put("/api/projects/{project_id}/compliance")
+async def set_compliance(project_id: str, payload: dict = Body(default={})) -> dict:
+    project = load_project(project_id)
+    merged = {
+        **compliance_module.get_settings(project),
+        **(payload if isinstance(payload, dict) else {}),
+    }
+    project["compliance"] = compliance_module.normalize_settings(merged)
+    save_project(project)
+    return compliance_payload(project_id, project)
 
 
 def pronunciation_payload(project_id: str, data: dict) -> dict:

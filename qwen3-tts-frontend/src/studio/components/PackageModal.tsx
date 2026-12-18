@@ -1,4 +1,4 @@
-import { Download, FileAudio, ListMusic, Loader2, Package, RefreshCw, X } from 'lucide-react'
+import { Download, FileAudio, ListMusic, Loader2, Package, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { formatShort } from '../audio'
 import type { PackageReport } from '../types'
 
@@ -21,6 +21,7 @@ const KIND_STYLE: Record<string, string> = {
   mp3: 'border-sky-400/30 bg-sky-400/10 text-sky-300',
   wav: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
   json: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
+  txt: 'border-slate-400/30 bg-slate-400/10 text-slate-300',
 }
 
 export function PackageModal({ open, loading, report, onClose, onRun }: PackageModalProps) {
@@ -75,6 +76,17 @@ export function PackageModal({ open, loading, report, onClose, onRun }: PackageM
               </div>
             ) : null}
 
+            {report.compliance?.syntheticVoice?.notice ? (
+              <div className="rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-2.5">
+                <p className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-emerald-300">
+                  <ShieldCheck className="h-3 w-3" /> {report.compliance.syntheticVoice.label}
+                </p>
+                <p className="text-[10px] leading-relaxed text-slate-300">
+                  {report.compliance.syntheticVoice.notice}
+                </p>
+              </div>
+            ) : null}
+
             <div>
               <p className="mb-1.5 flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-slate-500">
                 <ListMusic className="h-3 w-3" /> Capítulos
@@ -126,7 +138,7 @@ export function PackageModal({ open, loading, report, onClose, onRun }: PackageM
 
         <div className="mt-3 flex items-center justify-between gap-2">
           <p className="text-[10px] text-slate-500">
-            Incluye chapters.json, M4B, MP3 completo con capítulos y MP3 por capítulo.
+            Incluye chapters.json, M4B, MP3 con capítulos, metadatos de cumplimiento y aviso de voz sintética.
           </p>
           <div className="flex shrink-0 items-center gap-2">
             <button

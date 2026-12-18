@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bookmark, Copy, History, Lock, LockOpen, Mic2, Music2, Pause, Play, Plus, Scissors, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { Bookmark, Copy, History, Lock, LockOpen, Mic2, Music2, Pause, Play, Plus, Scissors, ShieldCheck, SkipBack, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
 import { audioUrl } from '../api'
 import { formatTime } from '../audio'
-import type { ClipTake, DuckingSettings, StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
-import { ATTITUDES, DEFAULT_DUCKING, LANGUAGES } from '../types'
+import type { ClipTake, ComplianceSettings, DuckingSettings, StudioChapter, StudioCharacter, StudioClip, StudioProject, StudioVoice } from '../types'
+import { ATTITUDES, DEFAULT_COMPLIANCE, DEFAULT_DUCKING, LANGUAGES } from '../types'
 
 interface InspectorProps {
   project: StudioProject
@@ -27,6 +27,7 @@ interface InspectorProps {
   onDeleteChapter: (chapterId: string) => void
   onSeek: (value: number) => void
   onUpdateDucking: (fields: Partial<DuckingSettings>) => void
+  onUpdateCompliance: (fields: Partial<ComplianceSettings>) => void
   takes: ClipTake[]
   activeTakeId: string | null
   onSaveTake: (clipId: string, label?: string) => void
@@ -229,6 +230,7 @@ export function Inspector({
   onDeleteChapter,
   onSeek,
   onUpdateDucking,
+  onUpdateCompliance,
   takes,
   activeTakeId,
   onSaveTake,
@@ -681,6 +683,7 @@ export function Inspector({
   const total = project.clips.reduce((max, item) => Math.max(max, item.start + item.duration), 0)
   const ready = project.clips.filter((item) => item.status === 'ready').length
   const ducking = { ...DEFAULT_DUCKING, ...(project.ducking ?? {}) }
+  const compliance = { ...DEFAULT_COMPLIANCE, ...(project.compliance ?? {}) }
   return (
     <aside className="flex w-[310px] shrink-0 flex-col border-l border-white/10 bg-[#0d1118]">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 px-3">
@@ -773,6 +776,83 @@ export function Inspector({
                 onChange={(event) => onUpdateDucking({ thresholdDb: Number(event.target.value) })}
                 className={inputClass}
               />
+            </div>
+          </div>
+        </div>
+        <div className="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Voz sintética y cumplimiento
+            </span>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[10px] text-slate-300">
+              <input
+                type="checkbox"
+                checked={compliance.enabled}
+                onChange={(event) => onUpdateCompliance({ enabled: event.target.checked })}
+                className="h-3.5 w-3.5 accent-emerald-400"
+              />
+              {compliance.enabled ? 'Aviso activo' : 'Sin aviso'}
+            </label>
+          </div>
+          <p className="mb-2 text-[10px] leading-relaxed text-slate-400">
+            Se añade a los metadatos y al paquete exportado.
+          </p>
+          <div className={`space-y-2 ${compliance.enabled ? '' : 'opacity-50'}`}>
+            <div>
+              <label className={labelClass}>Tipo de voz</label>
+              <select
+                value={compliance.voiceType}
+                onChange={(event) => onUpdateCompliance({ voiceType: event.target.value as ComplianceSettings['voiceType'] })}
+                className={inputClass}
+              >
+                <option value="synthetic">Voz sintética</option>
+                <option value="cloned">Voz clonada</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Aviso</label>
+              <textarea
+                value={compliance.disclosure}
+                onChange={(event) => onUpdateCompliance({ disclosure: event.target.value })}
+                rows={3}
+                className={`${inputClass} resize-y leading-relaxed`}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={labelClass}>Autor</label>
+                <input
+                  value={compliance.author}
+                  onChange={(event) => onUpdateCompliance({ author: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Editorial</label>
+                <input
+                  value={compliance.publisher}
+                  onChange={(event) => onUpdateCompliance({ publisher: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={labelClass}>Derechos</label>
+                <input
+                  value={compliance.rights}
+                  onChange={(event) => onUpdateCompliance({ rights: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Contacto</label>
+                <input
+                  value={compliance.contact}
+                  onChange={(event) => onUpdateCompliance({ contact: event.target.value })}
+                  className={inputClass}
+                />
+              </div>
             </div>
           </div>
         </div>

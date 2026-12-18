@@ -180,6 +180,14 @@ class StudioClient:
             payload["transcripts"] = transcripts
         return self._request("POST", f"/api/projects/{project_id}/qa", payload)
 
+    # ── compliance ────────────────────────────────────────────────────────
+    def compliance(self, project_id: str) -> dict:
+        return self._request("GET", f"/api/projects/{project_id}/compliance")
+
+    def set_compliance(self, project_id: str, **settings) -> dict:
+        payload = {key: value for key, value in settings.items() if value is not None}
+        return self._request("PUT", f"/api/projects/{project_id}/compliance", payload)
+
     # ── pronunciation ─────────────────────────────────────────────────────
     def pronunciation(self, project_id: str) -> dict:
         return self._request("GET", f"/api/projects/{project_id}/pronunciation")

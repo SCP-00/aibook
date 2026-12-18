@@ -440,6 +440,58 @@ def cmd_ducking(args) -> None:
     )
 
 
+def cmd_compliance(args) -> None:
+    data = client.compliance(args.project)
+    if args.json:
+        emit(data, True)
+        return
+    settings = data.get("compliance") or {}
+    check = data.get("check") or {}
+    state = "activado" if settings.get("enabled") else "desactivado"
+    voice = "Voz sintética" if settings.get("voiceType") != "cloned" else "Voz clonada"
+    print(f"Voz sintética y cumplimiento: aviso {state} · {voice}")
+    print(f"  Aviso: {settings.get('disclosure')}")
+    print(f"  Autor: {settings.get('author') or '—'} · Editorial: {settings.get('publisher') or '—'}")
+    print(f"  Derechos: {settings.get('rights') or '—'} · Contacto: {settings.get('contact') or '—'}")
+    marks = {"pass": "OK", "warn": "AVISO", "fail": "FALLA"}
+    for item in check.get("checks", []):
+        mark = marks.get(item.get("status"), str(item.get("status")).upper())
+        print(f"  [{mark:<5}] {item.get('label')}: {item.get('value')}")
+    metadata = data.get("metadata") or {}
+    if metadata:
+        print(f"  Metadatos: {metadata.get('title')} · {metadata.get('duration')} s · "
+              f"{metadata.get('chapterCount')} capítulos · modelo {metadata.get('syntheticVoice', {}).get('model')}")
+
+
+def cmd_set_compliance(args) -> None:
+    fields = {}
+    if args.enable:
+        fields["enabled"] = True
+    if args.disable:
+        fields["enabled"] = False
+    if args.voice_type:
+        fields["voiceType"] = args.voice_type
+    if args.disclosure is not None:
+        fields["disclosure"] = args.disclosure
+    if args.author is not None:
+        fields["author"] = args.author
+    if args.publisher is not None:
+        fields["publisher"] = args.publisher
+    if args.rights is not None:
+        fields["rights"] = args.rights
+    if args.contact is not None:
+        fields["contact"] = args.contact
+    result = client.set_compliance(args.project, **fields) if fields else client.compliance(args.project)
+    if args.json:
+        emit(result, True)
+        return
+    settings = result.get("compliance") or {}
+    print(f"Aviso de voz sintética: {'activado' if settings.get('enabled') else 'desactivado'}")
+    print(f"  Tipo: {'Voz sintética' if settings.get('voiceType') != 'cloned' else 'Voz clonada'}")
+    print(f"  Aviso: {settings.get('disclosure')}")
+    print(f"  Autor: {settings.get('author') or '—'} · Derechos: {settings.get('rights') or '—'}")
+
+
 def cmd_pronunciation(args) -> None:
     data = client.pronunciation(args.project)
     if args.json:
@@ -791,6 +843,23 @@ def build_parser() -> argparse.ArgumentParser:
     qa.add_argument("--max-retries", type=int, default=1, help="Intentos por clip (1 a 3)")
     qa.add_argument("--wer-threshold", type=float, help="WER máximo permitido (0.15 por defecto)")
     qa.set_defaults(func=cmd_qa)
+
+    compliance = sub.add_parser("compliance", parents=[common], help="Muestra el aviso de voz sintética y los metadatos")
+    compliance.add_argument("project")
+    compliance.set_defaults(func=cmd_compliance)
+
+    set_comp = sub.add_parser("set-compliance", parents=[common], help="Configura el aviso de voz sintética y los metadatos")
+    set_comp.add_argument("project")
+    comp_toggle = set_comp.add_mutually_exclusive_group()
+    comp_toggle.add_argument("--enable", action="store_true", help="Activa el aviso de voz sintética")
+    comp_toggle.add_argument("--disable", action="store_true", help="Desactiva el aviso")
+    set_comp.add_argument("--voice-type", choices=["synthetic", "cloned"], help="Tipo de voz")
+    set_comp.add_argument("--disclosure", help="Texto del aviso")
+    set_comp.add_argument("--author")
+    set_comp.add_argument("--publisher")
+    set_comp.add_argument("--rights")
+    set_comp.add_argument("--contact")
+    set_comp.set_defaults(func=cmd_set_compliance)
 
     pronunciation = sub.add_parser("pronunciation", parents=[common], help="Muestra el diccionario de pronunciación")
     pronunciation.add_argument("project")

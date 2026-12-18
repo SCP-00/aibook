@@ -223,6 +223,33 @@ TOOLS = [
         },
     },
     {
+        "name": "get_compliance",
+        "description": "Muestra la configuración de voz sintética y cumplimiento: aviso, tipo de voz, autor, metadatos y revisión.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project_id": {"type": "string"}},
+            "required": ["project_id"],
+        },
+    },
+    {
+        "name": "configure_compliance",
+        "description": "Configura la etiqueta de voz sintética y los metadatos de exportación: aviso, tipo de voz, autor, editorial, derechos y contacto. Sin campos, devuelve la configuración actual.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project_id": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "voice_type": {"type": "string", "enum": ["synthetic", "cloned"]},
+                "disclosure": {"type": "string"},
+                "author": {"type": "string"},
+                "publisher": {"type": "string"},
+                "rights": {"type": "string"},
+                "contact": {"type": "string"},
+            },
+            "required": ["project_id"],
+        },
+    },
+    {
         "name": "list_pronunciation",
         "description": "Muestra el diccionario de pronunciación del proyecto: reglas, alias y fonemas.",
         "inputSchema": {
@@ -672,6 +699,18 @@ def call_tool(name: str, args: dict) -> dict:
         if fields:
             return tool_result(client.set_ducking(args["project_id"], **fields))
         return tool_result(client.ducking(args["project_id"]))
+    if name == "get_compliance":
+        return tool_result(client.compliance(args["project_id"]))
+    if name == "configure_compliance":
+        fields = {}
+        for key in ("enabled", "disclosure", "author", "publisher", "rights", "contact"):
+            if key in args:
+                fields[key] = args[key]
+        if "voice_type" in args:
+            fields["voiceType"] = args["voice_type"]
+        if fields:
+            return tool_result(client.set_compliance(args["project_id"], **fields))
+        return tool_result(client.compliance(args["project_id"]))
     if name == "list_pronunciation":
         return tool_result(client.pronunciation(args["project_id"]))
     if name == "add_pronunciation_entry":

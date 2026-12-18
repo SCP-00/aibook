@@ -20,9 +20,10 @@ from typing import Optional
 import numpy as np
 
 try:
-    from . import audio_io, render as render_module
+    from . import audio_io, compliance as compliance_module, render as render_module
 except ImportError:  # running as a script from studio/
     import audio_io
+    import compliance as compliance_module
     import render as render_module
 
 
@@ -155,8 +156,12 @@ def _escape_metadata(value: str) -> str:
     return text
 
 
-def chapters_metadata(project_title: str, chapters: list[dict]) -> str:
+def chapters_metadata(project_title: str, chapters: list[dict], extra: Optional[dict] = None) -> str:
     lines = [";FFMETADATA1", f"title={_escape_metadata(project_title)}"]
+    for key, value in (extra or {}).items():
+        if key == "title" or not str(value or "").strip():
+            continue
+        lines.append(f"{key}={_escape_metadata(value)}")
     for chapter in chapters:
         lines.extend([
             "[CHAPTER]",
@@ -183,6 +188,14 @@ def _entry(path: Path, kind: str) -> dict:
     return {"name": path.name, "kind": kind, "size": path.stat().st_size}
 
 
+def _metadata_args(tags: dict) -> list[str]:
+    args: list[str] = []
+    for key, value in tags.items():
+        if str(value or "").strip():
+            args.extend(["-metadata", f"{key}={value}"])
+    return args
+
+
 def export_package(project: dict, audio_dir: Path, output_dir: Path,
                    loudness_preset: str = "none", gap_seconds: float = 2.0) -> dict:
     """Render the project and write the chapter package to output_dir."""
@@ -195,7 +208,10 @@ def export_package(project: dict, audio_dir: Path, output_dir: Path,
     chapters = detect_chapters(project, total, gap_seconds)
     prefix = str(project["id"])
 
-    for pattern in (f"{prefix}_capitulo-*", f"{prefix}_audiobook.*", f"{prefix}_chapters.json"):
+    for pattern in (
+        f"{prefix}_capitulo-*", f"{prefix}_audiobook.*", f"{prefix}_chapters.json",
+        f"{prefix}_compliance.json", f"{prefix}_aviso-voz-sintetica.txt",
+    ):
         for old in output_dir.glob(pattern):
             try:
                 old.unlink()
@@ -213,6 +229,20 @@ def export_package(project: dict, audio_dir: Path, output_dir: Path,
     )
     files.append(_entry(json_path, "json"))
 
+    compliance_doc = compliance_module.document(project, chapters, total)
+    compliance_path = output_dir / f"{prefix}_compliance.json"
+    compliance_path.write_text(
+        json.dumps(compliance_doc, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    files.append(_entry(compliance_path, "json"))
+    notice_text = compliance_module.notice_text(project, chapters, total)
+    if notice_text:
+        notice_path = output_dir / f"{prefix}_aviso-voz-sintetica.txt"
+        notice_path.write_text(notice_text, encoding="utf-8")
+        files.append(_entry(notice_path, "txt"))
+    tags = compliance_module.tags(project, chapters, total)
+
     with tempfile.TemporaryDirectory(prefix="aibook_pkg_") as tmp_name:
         tmp = Path(tmp_name)
         mix_wav = tmp / "mix.wav"
@@ -220,7 +250,7 @@ def export_package(project: dict, audio_dir: Path, output_dir: Path,
 
         if ffmpeg:
             meta_path = tmp / "chapters.ffmetadata"
-            meta_path.write_text(chapters_metadata(title, chapters), encoding="utf-8")
+            meta_path.write_text(chapters_metadata(title, chapters, tags), encoding="utf-8")
 
             m4b_path = output_dir / f"{prefix}_audiobook.m4b"
             ok, err = _run_ffmpeg(ffmpeg, [
@@ -255,10 +285,15 @@ def export_package(project: dict, audio_dir: Path, output_dir: Path,
                 chapter_wav = tmp / f"chapter_{chapter['index']:02d}.wav"
                 audio_io.write_wav(chapter_wav, piece)
                 chapter_mp3 = output_dir / f"{prefix}_capitulo-{chapter['index']:02d}.mp3"
+                chapter_tags = {
+                    **tags,
+                    "title": chapter["title"],
+                    "track": f"{chapter['index']}/{len(chapters)}",
+                }
                 ok, err = _run_ffmpeg(ffmpeg, [
                     "-i", str(chapter_wav),
                     "-c:a", "libmp3lame", "-b:a", "192k",
-                    "-metadata", f"title={chapter['title']}",
+                    *_metadata_args(chapter_tags),
                     str(chapter_mp3),
                 ])
                 if ok and chapter_mp3.exists():
@@ -287,6 +322,7 @@ def export_package(project: dict, audio_dir: Path, output_dir: Path,
         "duration": total,
         "chapters": chapters,
         "files": files,
+        "compliance": compliance_doc,
         "ffmpeg": ffmpeg is not None,
         "warnings": warnings,
     }
