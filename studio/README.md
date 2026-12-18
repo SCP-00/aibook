@@ -61,6 +61,8 @@ La medición usa la curva K de ITU-R BS.1770 con compuertas. La respuesta incluy
 
 ## Lanzador (API + Studio)
 
+`AIbook Studio.exe` (raíz del repo) es la aplicación de escritorio; `scripts/build-launcher.ps1` la compila y `scripts/create-desktop-shortcut.ps1` crea el acceso directo **AIbook Studio** en el Escritorio.
+
 En Windows, `scripts/AIbook-Studio.cmd` y `scripts/ZONOS3-AIbook.cmd` llaman a `scripts/launch-aibook.ps1`. El lanzador enciende ZONOS3-Mini si no está activo (`AIBOOK_ZONOS_SCRIPT` o el `start-zonos.ps1` habitual), inicia la API (`:8787`) y el frontend (`:5173`) en segundo plano si no están corriendo, espera a que respondan, abre `http://127.0.0.1:5173/studio` y guarda los logs en `studio/data/logs/`. Los PID se guardan en `studio/data/run/` para detenerlos con `-Stop`.
 
 ```powershell
@@ -284,4 +286,5 @@ Imprime una configuración lista con:
 - `pronunciation.py`: diccionario de pronunciación (reglas, alias, fonemas, importar/exportar lexicón).
 - `compliance.py`: etiquetas de voz sintética, metadatos y aviso en la exportación.
 - `scripts/launch-aibook.ps1`: lanzador de escritorio que enciende API y Studio.
+- `scripts/AIbookLauncher.cs`: código de `AIbook Studio.exe`; `build-launcher.ps1` y `create-desktop-shortcut.ps1` lo compilan e instalan el acceso directo.
 - `seed/`: proyecto demo y audio incluido.

@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
+AIbook Studio.exe
 .venv/
 venv/
 .venv-studio/
