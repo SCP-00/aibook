@@ -69,6 +69,7 @@ export default function StudioPage() {
   const [pps, setPps] = useState(64)
   const [generatingIds, setGeneratingIds] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState(false)
+  const [startingZonos, setStartingZonos] = useState(false)
   const [rendering, setRendering] = useState(false)
   const [renderResult, setRenderResult] = useState<RenderResult | null>(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -112,6 +113,32 @@ export default function StudioPage() {
     () => (project?.chapters ?? []).find((chapter) => chapter.id === selectedChapterId) ?? null,
     [project, selectedChapterId],
   )
+
+  const startZonos = useCallback(async () => {
+    setStartingZonos(true)
+    try {
+      const result = await studioApi.startZonos()
+      toast.success(result.message)
+      if (result.available) {
+        setHealth(await studioApi.health())
+        return
+      }
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+        const refreshed = await studioApi.health()
+        setHealth(refreshed)
+        if (refreshed.zonos.available) {
+          toast.success('ZONOS3 conectado')
+          return
+        }
+      }
+      toast.info('ZONOS3 sigue cargando el modelo. El indicador cambiará al recargar la página.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo encender ZONOS3')
+    } finally {
+      setStartingZonos(false)
+    }
+  }, [])
 
   const refreshProjects = useCallback(async () => {
     try {
@@ -919,6 +946,8 @@ export default function StudioPage() {
         onPronunciation={() => setPronunciationOpen(true)}
         onRerender={() => void runRerender(true)}
         onPackage={() => void runPackage()}
+        startingZonos={startingZonos}
+        onStartZonos={() => void startZonos()}
       />
 
       {project ? (

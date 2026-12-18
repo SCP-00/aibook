@@ -180,6 +180,10 @@ class StudioClient:
             payload["transcripts"] = transcripts
         return self._request("POST", f"/api/projects/{project_id}/qa", payload)
 
+    # ── ZONOS3 engine ─────────────────────────────────────────────────────
+    def start_zonos(self) -> dict:
+        return self._request("POST", "/api/zonos/start", {})
+
     # ── compliance ────────────────────────────────────────────────────────
     def compliance(self, project_id: str) -> dict:
         return self._request("GET", f"/api/projects/{project_id}/compliance")

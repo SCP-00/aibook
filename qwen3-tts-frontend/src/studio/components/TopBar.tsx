@@ -1,4 +1,4 @@
-import { AudioLines, BookOpen, ChevronDown, Download, FileJson, FileText, ListChecks, Loader2, Package, Plus, Redo2, RefreshCw, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { AudioLines, BookOpen, ChevronDown, Download, FileJson, FileText, ListChecks, Loader2, Package, Plus, Power, Redo2, RefreshCw, ShieldCheck, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { audioUrl, subtitlesUrl } from '../api'
 import type { LoudnessPreset, RenderResult, StudioHealth, StudioProject, StudioProjectSummary } from '../types'
 
@@ -28,6 +28,8 @@ interface TopBarProps {
   onPronunciation: () => void
   onRerender: () => void
   onPackage: () => void
+  startingZonos: boolean
+  onStartZonos: () => void
 }
 
 export function TopBar({
@@ -56,6 +58,8 @@ export function TopBar({
   onPronunciation,
   onRerender,
   onPackage,
+  startingZonos,
+  onStartZonos,
 }: TopBarProps) {
   return (
     <header className="studio-glass studio-glass-bar z-20 flex h-14 shrink-0 items-center gap-3 px-3">
@@ -136,6 +140,18 @@ export function TopBar({
           <span className={`h-1.5 w-1.5 rounded-full ${health?.zonos.available ? 'bg-emerald-400' : 'bg-rose-400'}`} />
           ZONOS3 {health?.zonos.available ? 'conectado' : 'sin conexión'}
         </span>
+        {!health?.zonos.available ? (
+          <button
+            type="button"
+            onClick={onStartZonos}
+            disabled={startingZonos}
+            className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-amber-400/30 bg-amber-400/10 px-2 text-[10px] font-medium text-amber-300 hover:bg-amber-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+            title="Enciende ZONOS3-Mini en tu equipo"
+          >
+            {startingZonos ? <Loader2 className="h-3 w-3 animate-spin" /> : <Power className="h-3 w-3" />}
+            {startingZonos ? 'Encendiendo…' : 'Encender ZONOS3'}
+          </button>
+        ) : null}
         <span className="hidden w-14 shrink-0 whitespace-nowrap text-right text-[10px] text-slate-500 2xl:block">
           {saving ? 'Guardando…' : 'Guardado'}
         </span>

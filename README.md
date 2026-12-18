@@ -47,7 +47,7 @@ Abre `http://127.0.0.1:5173/studio`. La primera vez carga un demo con 34 clips r
 
 Doble clic en `scripts\ZONOS3-AIbook.cmd` o `scripts\AIbook-Studio.cmd`: enciende ZONOS3-Mini (si hay `start-zonos.ps1`), la API (:8787) y el frontend (:5173), espera a que respondan y abre `http://127.0.0.1:5173/studio` en el navegador. Los servidores quedan en segundo plano y los logs se guardan en `studio/data/logs/`.
 
-Opciones de `scripts\launch-aibook.ps1`: `-NoZonos`, `-NoFrontend`, `-NoBrowser`, `-ApiPort`, `-WebPort` y `-Stop` (detiene API y frontend). Si `start-zonos.ps1` está en otra carpeta, define la variable `AIBOOK_ZONOS_SCRIPT`.
+Opciones de `scripts\launch-aibook.ps1`: `-NoZonos`, `-NoFrontend`, `-NoBrowser`, `-ApiPort`, `-WebPort` y `-Stop` (detiene API y frontend). Si `start-zonos.ps1` está en otra carpeta, define la variable `AIBOOK_ZONOS_SCRIPT`. Si el Studio está abierto y ZONOS3 aparece sin conexión, usa el botón **Encender ZONOS3** de la barra superior (o `python studio/cli.py start-zonos`).
 
 - CLI: `python studio/cli.py --help`
 - MCP: `python studio/cli.py mcp-config`

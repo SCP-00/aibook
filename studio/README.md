@@ -69,6 +69,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-aibook.ps1 -N
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\launch-aibook.ps1 -Stop
 ```
 
+## Encender ZONOS3 desde el Studio
+
+Si el indicador de la barra superior dice **ZONOS3 sin conexión**, aparece el botón **Encender ZONOS3**: inicia `start-zonos.ps1` en una ventana nueva y espera a que responda. La API es `POST /api/zonos/start` (devuelve `started`, `available`, `message`; 404 si falta el script, 400 fuera de Windows). También está en CLI `start-zonos` y en MCP `start_zonos`. La ruta del script se busca en `AIBOOK_ZONOS_SCRIPT`, `scripts/start-zonos.ps1` del repo o la ruta local habitual.
+
 ## Ducking de música
 
 `studio/ducking.py` baja la música cuando hay voz. Se activa en el inspector del proyecto (**Ducking de música**) o con el comando `ducking`. El render separa la voz y la música, mide la voz con un umbral y aplica ataque y liberación a la ganancia de la música. El informe del render incluye `ducking` (`enabled`, `amountDb`, `activeRatio`, `minMusicGainDb`). El paquete y el preflight usan el mismo pipeline.

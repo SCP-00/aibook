@@ -9,6 +9,7 @@ import type {
   StudioProject,
   StudioProjectSummary,
   StudioVoice,
+  StartZonosResult,
   StudioChapter,
   DuckingSettings,
   Chapter,
@@ -54,6 +55,7 @@ export const subtitlesUrl = (projectId: string, format: 'srt' | 'vtt' = 'srt') =
 
 export const studioApi = {
   health: () => request<StudioHealth>('/api/health'),
+  startZonos: () => request<StartZonosResult>('/api/zonos/start', { method: 'POST', body: '{}' }),
   meta: () => request<StudioMeta>('/api/meta'),
   voices: () => request<StudioVoice[]>('/api/voices'),
   projects: () => request<StudioProjectSummary[]>('/api/projects'),

@@ -223,6 +223,11 @@ TOOLS = [
         },
     },
     {
+        "name": "start_zonos",
+        "description": "Enciende el servidor local ZONOS3-Mini si no está activo (Windows).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "get_compliance",
         "description": "Muestra la configuración de voz sintética y cumplimiento: aviso, tipo de voz, autor, metadatos y revisión.",
         "inputSchema": {
@@ -699,6 +704,8 @@ def call_tool(name: str, args: dict) -> dict:
         if fields:
             return tool_result(client.set_ducking(args["project_id"], **fields))
         return tool_result(client.ducking(args["project_id"]))
+    if name == "start_zonos":
+        return tool_result(client.start_zonos())
     if name == "get_compliance":
         return tool_result(client.compliance(args["project_id"]))
     if name == "configure_compliance":

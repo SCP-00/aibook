@@ -21,6 +21,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import time
 import uuid
 import wave
@@ -441,6 +442,28 @@ def on_startup() -> None:
     seed_demo()
 
 
+def find_zonos_script() -> Optional[Path]:
+    """Locate the local start-zonos.ps1 script used by the desktop launcher."""
+    candidates = [
+        os.getenv("AIBOOK_ZONOS_SCRIPT"),
+        str(BASE_DIR.parent / "scripts" / "start-zonos.ps1"),
+        r"C:\Users\andyh\Documents\Projects\TTS\scripts\start-zonos.ps1",
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).exists():
+            return Path(candidate)
+    return None
+
+
+async def check_zonos_available() -> tuple[bool, Optional[str]]:
+    try:
+        async with httpx.AsyncClient(timeout=2) as client:
+            response = await client.get(f"{ZONOS_URL}/health")
+            return response.status_code == 200, None
+    except Exception as exc:
+        return False, str(exc)
+
+
 @app.get("/api/ping")
 async def ping() -> dict:
     return {"ok": True}
@@ -448,20 +471,50 @@ async def ping() -> dict:
 
 @app.get("/api/health")
 async def health() -> dict:
-    available = False
-    error = None
-    try:
-        async with httpx.AsyncClient(timeout=2) as client:
-            response = await client.get(f"{ZONOS_URL}/health")
-            available = response.status_code == 200
-    except Exception as exc:
-        error = str(exc)
+    available, error = await check_zonos_available()
     voices = await fetch_zonos_voices()
     return {
         "ok": True,
         "zonos": {"available": available, "url": ZONOS_URL, "error": error},
         "voices": len(voices),
         "projects": len(list(PROJECT_DIR.glob("*.json"))),
+    }
+
+
+@app.post("/api/zonos/start")
+async def start_zonos() -> dict:
+    """Start the local ZONOS3-Mini script if the server is not running."""
+    available, _ = await check_zonos_available()
+    if available:
+        return {
+            "started": False, "available": True,
+            "message": "ZONOS3-Mini ya está activo",
+        }
+    if os.name != "nt":
+        raise HTTPException(400, "El arranque automático de ZONOS3 solo está disponible en Windows")
+    script = find_zonos_script()
+    if not script:
+        raise HTTPException(
+            404,
+            "No se encontró start-zonos.ps1. Define AIBOOK_ZONOS_SCRIPT con su ruta.",
+        )
+    try:
+        flags = (
+            getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+        subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+            cwd=str(BASE_DIR.parent),
+            creationflags=flags,
+        )
+    except Exception as exc:
+        raise HTTPException(500, f"No se pudo iniciar ZONOS3: {exc}") from exc
+    return {
+        "started": True,
+        "available": False,
+        "script": str(script),
+        "message": "ZONOS3-Mini se está iniciando en una ventana nueva. Puede tardar unos segundos.",
     }
 
 

@@ -440,6 +440,14 @@ def cmd_ducking(args) -> None:
     )
 
 
+def cmd_start_zonos(args) -> None:
+    result = client.start_zonos()
+    if args.json:
+        emit(result, True)
+        return
+    print(result.get("message") or "ZONOS3-Mini iniciado")
+
+
 def cmd_compliance(args) -> None:
     data = client.compliance(args.project)
     if args.json:
@@ -843,6 +851,9 @@ def build_parser() -> argparse.ArgumentParser:
     qa.add_argument("--max-retries", type=int, default=1, help="Intentos por clip (1 a 3)")
     qa.add_argument("--wer-threshold", type=float, help="WER máximo permitido (0.15 por defecto)")
     qa.set_defaults(func=cmd_qa)
+
+    start_zonos = sub.add_parser("start-zonos", parents=[common], help="Enciende ZONOS3-Mini si no está activo")
+    start_zonos.set_defaults(func=cmd_start_zonos)
 
     compliance = sub.add_parser("compliance", parents=[common], help="Muestra el aviso de voz sintética y los metadatos")
     compliance.add_argument("project")

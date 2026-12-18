@@ -238,6 +238,13 @@ export interface StudioHealth {
   projects: number
 }
 
+export interface StartZonosResult {
+  started: boolean
+  available: boolean
+  script?: string
+  message: string
+}
+
 export interface RenderResult {
   url: string
   filename: string
