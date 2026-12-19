@@ -30,7 +30,21 @@ Abre **AIbook Studio.exe** si lo tienes compilado o haz doble clic en **scripts/
 4. Abre **Tomas A/B** y escucha las dos. Compara el volumen antes y después del ajuste en LUFS. Pulsa **Usar toma 1**, escucha la segunda y vuelve a abrir el proyecto. La marca **Activa** debe seguir en la primera. La escucha de prueba deja la selección intacta.
 5. Genera las demás líneas. Antes de exportar, revisa las pausas y los cruces en **Mezcla**. Puedes usar **Ajustar tiempos** tras generar. En **Exportar** resuelve los avisos y pulsa **Crear WAV**. Un borrador permite revisar material incompleto. Para distribuir el libro revisa también el paquete MP3 y M4B.
 
+### Escucha y selección
+
+![Dos tomas de la misma pregunta. Escuchar permite comparar y Usar toma fija el audio del libro.](screenshots/studio-0.2/03-tomas.png)
+
 Si una toma anterior indica **Original sin verificar**, comprueba el sonido antes de usarla. Studio busca la copia por ID. Si esa copia falta y el WAV compartido se sobrescribió, solo una copia de seguridad puede recuperar el original.
+
+### Interrumpir el trabajo y exportar
+
+Pulsa **Pausar tras esta frase** para terminar la línea en curso. Al volver, pulsa **Reanudar**. El tiempo restante se estima a partir de las líneas que ya terminaron.
+
+![Cola de generación en pausa con progreso, botón Reanudar y opción de descartar pendientes.](screenshots/studio-0.2/14-cola.png)
+
+Tras completar las frases, abre **Exportar** y pulsa **Verificar**. Si ves líneas pendientes, vuelve a Guion antes de crear la mezcla final.
+
+![Panel de exportación con la verificación del libro y los controles para crear el WAV.](screenshots/studio-0.2/08-exportar.png)
 
 ## Dirección opcional con Ollama
 

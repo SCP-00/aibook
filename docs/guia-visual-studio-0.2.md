@@ -1,6 +1,6 @@
 # Guía visual de AIbook Studio 0.2
 
-Capturas de la versión 0.2.0 con el proyecto de demostración incluido. Los recuadros numerados indican qué control usar; los cuadros del lateral explican su función. En el móvil, toca una imagen para ampliarla.
+Capturas de la versión 0.2.0 con el guion original [La última señal](../examples/studio-0.2/faro.json). Los recuadros numerados indican qué control usar; los cuadros del lateral explican su función. En el móvil, toca una imagen para ampliarla.
 
 [Volver al tutorial paso a paso](tutorial-studio-0.2.md) · [Descargar los guiones de ejemplo](../examples/studio-0.2)
 
@@ -12,7 +12,7 @@ Crea un libro, importa material o reabre un proyecto guardado.
 
 ## 2. Importación
 
-Importa un EPUB o DOCX, o pega texto o JSON. El ejemplo `faro.json` incluye un personaje y dos intervenciones de prueba.
+Importa un EPUB o DOCX, o pega texto o JSON. El ejemplo `faro.json` incluye un personaje y tres intervenciones de prueba.
 
 ![Importación: selector de archivo EPUB o DOCX y botón para importar el texto o JSON pegado.](screenshots/studio-0.2/09-importar.png)
 
@@ -21,6 +21,12 @@ Importa un EPUB o DOCX, o pega texto o JSON. El ejemplo `faro.json` incluye un p
 Selecciona una intervención para editarla. Puedes generar una frase, una selección o un capítulo, y revisar cada resultado sin salir del guion.
 
 ![Guion: selección de una intervención, generación de audio e historial de tomas.](screenshots/studio-0.2/02-guion.png)
+
+### Pausar y continuar
+
+Pulsa **Pausar tras esta frase**. Studio termina la intervención en curso antes de detenerse. **Reanudar** procesa las pendientes. Si descartas la cola se mantienen las tomas ya generadas.
+
+![Cola en pausa con una frase lista, dos pendientes y los controles para reanudar o descartar.](screenshots/studio-0.2/14-cola.png)
 
 ## 4. Tomas A/B
 

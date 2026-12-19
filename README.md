@@ -26,7 +26,14 @@ Built on [bdim404/Qwen3-TTS-WebUI](https://github.com/bdim404/Qwen3-TTS-WebUI) (
 
 [![AIbook Studio 0.2: guion, generación y comparación de tomas](docs/screenshots/studio-0.2/02-guion.png)](docs/guia-visual-studio-0.2.md)
 
-[Ver la guía visual con todas las pantallas de Studio 0.2](docs/guia-visual-studio-0.2.md).
+[Recorre Studio en 14 capturas anotadas](docs/guia-visual-studio-0.2.md) con el ejemplo [La última señal](examples/studio-0.2/faro.json). En el [tutorial](docs/tutorial-studio-0.2.md) puedes ver cómo comparar tomas, pausar la cola y exportar el libro.
+
+<details>
+<summary>Ver cómo se comparan dos interpretaciones</summary>
+
+![Guion con dos tomas de la misma pregunta y controles separados para escuchar y elegir.](docs/screenshots/studio-0.2/03-tomas.png)
+
+</details>
 
 El guion es la vista principal. Permite editar frases, escuchar tomas, revisar voces y gestionar una cola de síntesis con pausa y reanudación. La línea de tiempo y el editor multipista están disponibles en **Mezcla**. Consulta la [guía de Studio](studio/README.md) para importar, generar y exportar.
 
